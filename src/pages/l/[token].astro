@@ -1,0 +1,21 @@
+---
+import Masthead from '../../components/Masthead.astro';
+import Missing from '../../components/Missing.astro';
+import Reader from '../../components/Reader.astro';
+import Poster from '../../layouts/Poster.astro';
+import { readLinkNote } from '../../lib/server/read.ts';
+import { markShareResponse } from '../../lib/server/share-response.ts';
+
+// A link-only share's random URL. The token is checked against the share's active link on
+// every request, and nothing on the page repeats it.
+const note = await readLinkNote(Astro.params.token ?? '');
+markShareResponse(Astro.response.headers);
+if (!note) Astro.response.status = 404;
+---
+
+<Poster title={note ? 'A note on Slip' : 'Nothing to read here · Slip'} share>
+  <Masthead size="small" stop="pass" />
+  <main class="stage">
+    {note ? <Reader note={note} /> : <Missing />}
+  </main>
+</Poster>

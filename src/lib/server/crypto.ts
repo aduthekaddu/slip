@@ -1,0 +1,38 @@
+// Tokens, digests, and derived keys. Uses only node:crypto so tests can import it.
+import { createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
+
+const slugKeyInfo = 'slip/slug-candidates/v1';
+// 32 letters and digits without the look-alikes l, o, 0, and 1: 5 bits per character.
+const slugAlphabet = 'abcdefghijkmnpqrstuvwxyz23456789';
+const slugCandidateLength = 8;
+
+// HKDF-SHA256 over SLIP_SECRET, one key per purpose.
+export function deriveKey(secret: string, info: string): Buffer {
+  return Buffer.from(hkdfSync('sha256', Buffer.from(secret, 'utf8'), Buffer.alloc(0), info, 32));
+}
+
+export function slugKey(secret: string): Buffer {
+  return deriveKey(secret, slugKeyInfo);
+}
+
+// A link token carries 192 random bits as 32 base64url characters.
+export function newLinkToken(): string {
+  return randomBytes(24).toString('base64url');
+}
+
+export function tokenDigest(token: string): Buffer {
+  return createHash('sha256').update(token, 'utf8').digest();
+}
+
+// The slug to try for a blank Short URL field. The same owner, request, and attempt
+// always give the same candidate, so a retried request asks for the same slug.
+export function slugCandidate(key: Buffer, ownerId: string, requestId: string, attempt: number): string {
+  const mac = createHmac('sha256', key).update(`${ownerId}:${requestId}:${attempt}`).digest();
+  let bits = 0n;
+  for (const byte of mac.subarray(0, 5)) bits = (bits << 8n) | BigInt(byte);
+  let slug = '';
+  for (let index = slugCandidateLength - 1; index >= 0; index -= 1) {
+    slug += slugAlphabet[Number((bits >> BigInt(index * 5)) & 31n)];
+  }
+  return slug;
+}

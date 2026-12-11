@@ -1,0 +1,126 @@
+---
+interface Props {
+  // The composer gets the giant wordmark as its heading; other pages get a small one that links home.
+  size?: 'large' | 'small';
+  // Which full stop in the tagline is inked: "Paste it." while writing, "Pass it on." once passed on.
+  stop?: 'paste' | 'pass';
+}
+
+const { size = 'large', stop = 'paste' } = Astro.props;
+const viewer = Astro.locals.viewer ?? null;
+---
+
+<header class:list={['masthead', 'on-cobalt', { 'masthead--small': size === 'small' }]}>
+  {size === 'large' ? <h1 class="wordmark">Slip</h1> : <a class="wordmark" href="/">Slip</a>}
+  <p class="tagline" id="tagline" data-stop={stop}>
+    Paste it<span class="stop stop--paste">.</span><br />Pass it on<span class="stop stop--pass">.</span>
+  </p>
+  {
+    viewer && (
+      <form class="viewer" method="post" action="/auth/signout">
+        <p class="viewer-who">
+          Signed in as <span class="viewer-email">{viewer.email}</span>
+        </p>
+        <button class="viewer-out" type="submit">Sign out</button>
+      </form>
+    )
+  }
+</header>
+
+<style>
+  .masthead {
+    position: relative;
+    z-index: 0;
+    width: var(--col);
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: last baseline;
+    column-gap: clamp(12px, 3vw, 40px);
+  }
+
+  /* The page's top edge slices the wordmark 0.67em above its baseline:
+     the tops of S and l and half the i's dot go; the p keeps its descender. */
+  .wordmark {
+    display: block;
+    margin: calc(var(--wm) * -.108) 0 0 calc(var(--wm) * -.058);
+    padding-right: .05em;
+    font: 900 var(--wm)/.8 var(--round);
+    letter-spacing: -.065em;
+    color: var(--white);
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .tagline {
+    justify-self: end;
+    margin: 0;
+    font: 800 clamp(1.25rem, 2.9vw, 2.625rem)/.98 var(--round);
+    letter-spacing: -.03em;
+    color: var(--white);
+    text-align: right;
+  }
+
+  .stop { transition: color .6s var(--ease-out); }
+  .tagline[data-stop="paste"] .stop--paste,
+  .tagline[data-stop="pass"] .stop--pass { color: var(--vermilion); }
+
+  .masthead--small .wordmark {
+    --wm: var(--wm-small);
+    border-radius: 6px;
+  }
+  .masthead--small .tagline { font-size: clamp(1rem, 2vw, 1.625rem); }
+
+  .viewer {
+    position: absolute;
+    top: 14px;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px 14px;
+    max-width: 100%;
+    font: 500 .8125rem/1.3 var(--mono);
+    letter-spacing: .04em;
+    color: var(--white);
+  }
+  .viewer-who {
+    display: flex;
+    gap: .6ch;
+    min-width: 0;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .viewer-email {
+    min-width: 0;
+    max-width: 34ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 700;
+  }
+  .viewer-out {
+    flex: none;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1.5px solid rgb(255 255 255 / .55);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--white);
+    font: 600 .8125rem/1 var(--mono);
+    letter-spacing: .06em;
+    cursor: pointer;
+  }
+  .viewer-out:hover { border-color: var(--white); background: rgb(255 255 255 / .12); }
+
+  @media (max-width: 680px) {
+    .masthead--small .tagline { font-size: 1rem; }
+    /* No room beside the wordmark: the account line drops below it, right-aligned. */
+    .viewer {
+      position: static;
+      grid-column: 1 / -1;
+      justify-self: end;
+      margin-top: 10px;
+      font-size: .75rem;
+    }
+    .viewer-email { max-width: 20ch; }
+  }
+</style>

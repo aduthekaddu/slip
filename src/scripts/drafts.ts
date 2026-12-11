@@ -1,0 +1,126 @@
+// Drafts live in IndexedDB: database `slip`, store `drafts`, one record per draft slot.
+import type { PublishPayload, Visibility } from '../lib/rules.ts';
+
+export type DraftKey = 'new' | `share:${string}`;
+
+export type Draft = {
+  key: DraftKey;
+  source: string;
+  slug: string; // raw Short URL field text, used only by 'new'
+  visibility: Visibility; // used only by 'new'
+  base: number | null; // the version this text is based on; null for 'new'
+  pending: { requestId: string; payload: PublishPayload } | null;
+  savedAt: number;
+};
+
+// The starter editor kept its one draft as plain text under this localStorage key.
+const starterKey = 'slip:new-draft';
+const store = 'drafts';
+
+let opening: Promise<IDBDatabase> | null = null;
+
+function open(): Promise<IDBDatabase> {
+  opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('slip', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(store, { keyPath: 'key' });
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('The draft database is blocked by another tab.'));
+  }).catch((error: unknown) => {
+    opening = null;
+    throw error;
+  });
+  return opening;
+}
+
+function result<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function committed(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error('The draft write was aborted.'));
+  });
+}
+
+function readStarterDraft(): string | null {
+  try {
+    return localStorage.getItem(starterKey);
+  } catch {
+    return null;
+  }
+}
+
+export function newDraft(source: string, slug: string, visibility: Visibility): Draft {
+  return { key: 'new', source, slug, visibility, base: null, pending: null, savedAt: Date.now() };
+}
+
+// Reads the new-note draft. On first use, imports the starter's localStorage draft and
+// removes the old copy only after the IndexedDB write commits.
+export async function loadNewDraft(): Promise<Draft | null> {
+  const db = await open();
+  const transaction = db.transaction(store, 'readwrite');
+  const done = committed(transaction);
+  const drafts = transaction.objectStore(store);
+  let draft = (await result(drafts.get('new'))) as Draft | undefined;
+  const starter = draft ? null : readStarterDraft();
+  if (starter !== null) {
+    draft = newDraft(starter, '', 'link');
+    drafts.put(draft);
+  }
+  await done;
+  if (starter !== null) {
+    try {
+      localStorage.removeItem(starterKey);
+    } catch {
+      // The import committed; a stale starter copy is ignored once 'new' exists.
+    }
+  }
+  return draft ?? null;
+}
+
+export async function saveDraft(draft: Draft): Promise<void> {
+  const db = await open();
+  const transaction = db.transaction(store, 'readwrite');
+  const done = committed(transaction);
+  transaction.objectStore(store).put(draft);
+  await done;
+}
+
+// After the first publish the text belongs to the share's slot. The 'new' slot is cleared
+// only when it still holds exactly what was published, in the same transaction.
+export async function settleFirstPublish(published: PublishPayload, shareId: string, version: number): Promise<void> {
+  const db = await open();
+  const transaction = db.transaction(store, 'readwrite');
+  const done = committed(transaction);
+  const drafts = transaction.objectStore(store);
+  const current = (await result(drafts.get('new'))) as Draft | undefined;
+  const settled: Draft = {
+    key: `share:${shareId}`,
+    source: published.source,
+    slug: '',
+    visibility: published.visibility,
+    base: version,
+    pending: null,
+    savedAt: Date.now(),
+  };
+  drafts.put(settled);
+  if (
+    current &&
+    current.source === published.source &&
+    current.slug === published.slug &&
+    current.visibility === published.visibility
+  ) {
+    drafts.delete('new');
+  }
+  await done;
+}

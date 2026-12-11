@@ -1,0 +1,42 @@
+---
+import type { SharedNote } from '../lib/server/read.ts';
+import CopyIcon from './CopyIcon.astro';
+
+interface Props {
+  note: SharedNote;
+}
+
+const { note } = Astro.props;
+const published = note.publishedAt.toISOString();
+const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(note.publishedAt);
+---
+
+<article class="sheet reader">
+  <header class="reader-head">
+    <p class="label">Version {note.version} · <time datetime={published}>{shown} UTC</time></p>
+    <button type="button" class="text-btn" id="copy-note" hidden>
+      <CopyIcon />
+      <span class="copy-state"><span class="copy-label">Copy text</span><span class="copy-done" aria-hidden="true">Copied</span></span>
+    </button>
+  </header>
+  <pre class="note reader-note" id="reader-note">{note.source}</pre>
+</article>
+<p class="vh" id="announce" aria-live="polite"></p>
+
+<script>
+  import { copyText } from '../scripts/clipboard.ts';
+  import { element } from '../scripts/dom.ts';
+
+  const button = element('copy-note', HTMLButtonElement);
+  const text = element('reader-note', HTMLElement);
+  const announcer = element('announce', HTMLElement);
+  button.hidden = false;
+  button.addEventListener('click', () =>
+    copyText(text.textContent ?? '', button, (message) => (announcer.textContent = message)),
+  );
+</script>
+
+<style>
+  .reader-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+  .reader-note { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+</style>

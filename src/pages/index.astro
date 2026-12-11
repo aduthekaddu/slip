@@ -1,244 +1,378 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Draft a note, a snippet, or an idea in Slip." />
-    <title>Slip · Paste it. Pass it on.</title>
-  </head>
-  <body>
-    <header class="shell masthead">
-      <a class="wordmark" href="/" aria-label="Slip home">
-        <span class="mark" aria-hidden="true"></span>
-        Slip
-      </a>
-    </header>
+---
+import CopyIcon from '../components/CopyIcon.astro';
+import Masthead from '../components/Masthead.astro';
+import Poster from '../layouts/Poster.astro';
 
-    <main class="shell">
-      <h1>Paste it. <em>Pass it on.</em></h1>
-      <p class="intro">Write a note and copy it when you’re ready.</p>
+const signedIn = Astro.locals.viewer !== null;
+// The page shows who is signed in, so no cache may keep it.
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
 
-      <section class="editor" aria-labelledby="note-label">
-        <div class="editor-header">
-          <label id="note-label" for="note">Your note</label>
-          <span class="format">Plain text</span>
+<Poster title="Slip · Paste it. Pass it on." description="Paste a note, choose who can open it, and pass on the link.">
+  <Masthead size="large" stop="paste" />
+
+  <main class="stage">
+    <form class="ticket" id="ticket" data-mode="form" data-signed-in={signedIn ? 'true' : 'false'} novalidate>
+      <div class="part body" id="ticket-body">
+        <label class="label" for="note">Your note</label>
+        <div class="note-wrap" id="note-wrap">
+          <textarea
+            class="note note-input"
+            id="note"
+            name="note"
+            rows="4"
+            spellcheck="false"
+            autocomplete="off"
+            placeholder="Paste a note"
+            aria-describedby="note-error"></textarea>
+          <p class="typed" id="typed" aria-hidden="true" hidden>
+            <span class="typed-lead">Paste</span> <span id="typed-word"></span><span class="typed-caret"></span>
+          </p>
         </div>
-        <textarea id="note" rows="9" placeholder="Paste or type here…"></textarea>
-        <div class="editor-footer">
-          <p id="draft-status" role="status">Local draft</p>
-          <button id="copy-note" type="button" disabled>Copy text</button>
+        <p class="field-error" id="note-error"></p>
+        <div class="body-foot">
+          <p class="status" id="status" role="status" data-tone="busy">
+            <span class="status-dot" aria-hidden="true"></span><span id="status-text">Opening your draft…</span>
+          </p>
+          <button type="button" class="text-btn" id="copy-text">
+            <CopyIcon />
+            <span class="copy-state"><span class="copy-label">Copy text</span><span class="copy-done" aria-hidden="true">Copied</span></span>
+          </button>
         </div>
-        <noscript><p class="noscript">Turn on JavaScript to save your draft and use the copy button.</p></noscript>
-      </section>
-    </main>
-  </body>
-</html>
+        <span class="serial" aria-hidden="true">No. 000001</span>
+      </div>
+
+      <div class="part stub" id="stub">
+        <div class="stub-grid">
+          <div class="access-cell">
+            <fieldset class="access" id="access">
+              <legend class="label">Who can open it</legend>
+              <div class="opts">
+                <label class="opt">
+                  <input type="radio" name="visibility" value="link" checked aria-labelledby="opt-link" aria-describedby="access-desc" />
+                  <span class="stamp-slot" aria-hidden="true"><span class="stamp">LINK-ONLY</span></span>
+                  <span class="vh" id="opt-link">Link-only</span>
+                </label>
+                <label class="opt">
+                  <input type="radio" name="visibility" value="public" aria-labelledby="opt-public" aria-describedby="access-desc" />
+                  <span class="stamp-slot" aria-hidden="true"><span class="stamp">PUBLIC</span></span>
+                  <span class="vh" id="opt-public">Public</span>
+                </label>
+              </div>
+            </fieldset>
+            <p class="access-desc" id="access-desc">Anyone with a separate, random <b>/l/</b> link can open it.</p>
+          </div>
+
+          <div class="swap swap--meta">
+            <div class="field form-only">
+              <label class="label" for="slug">Short URL</label>
+              <div class="field-row">
+                <span class="prefix" aria-hidden="true">/share/</span>
+                <input
+                  class="input"
+                  id="slug"
+                  name="slug"
+                  type="text"
+                  inputmode="url"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  aria-describedby="slug-hint"
+                />
+              </div>
+              <p class="hint" id="slug-hint">Leave blank for a random one</p>
+            </div>
+            <div class="issued-only">
+              <p class="label">Your link</p>
+              <p class="url"><span class="url-host" id="url-host"></span><span class="url-key" id="url-key"></span></p>
+            </div>
+          </div>
+
+          <div class="swap swap--actions">
+            <div class="form-only" id="publish-cell">
+              <button type="submit" class="publish" id="publish" aria-keyshortcuts="Control+Enter">
+                Publish
+                <kbd class="kbd" aria-hidden="true" hidden></kbd>
+                <span class="busy" aria-hidden="true"><i></i><i></i><i></i></span>
+              </button>
+            </div>
+
+            <div class="form-only panel" id="signin-panel" hidden>
+              <p class="label">Sign in to publish</p>
+              <p class="panel-copy">We’ll email you a sign-in link. Your draft stays right here.</p>
+              <div class="signin-row">
+                <div class="field">
+                  <label class="label" for="email">Email</label>
+                  <div class="field-row">
+                    <input
+                      class="input"
+                      id="email"
+                      name="email"
+                      type="email"
+                      form="signin-form"
+                      autocomplete="email"
+                      inputmode="email"
+                      placeholder="you@example.com"
+                      required
+                    />
+                  </div>
+                </div>
+                <button type="submit" class="publish" form="signin-form" id="send-link">
+                  Send sign-in link
+                  <kbd class="kbd" aria-hidden="true" hidden></kbd>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-only panel" id="sent-panel" hidden>
+              <p class="sent" id="sent" tabindex="-1">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span>Check your inbox. We sent a sign-in link to <span class="sent-address" id="sent-address"></span>.</span>
+              </p>
+              <p class="sent-actions">
+                <button type="button" class="text-btn" id="change-email">Use a different email</button>
+              </p>
+            </div>
+
+            <div class="issued-only issued-actions">
+              <button type="button" class="btn" id="copy-link">
+                <span class="copy-state"><span class="copy-label">Copy link</span><span class="copy-done" aria-hidden="true">Copied</span></span>
+                <CopyIcon size={22} class="btn-icon" />
+              </button>
+              <a class="btn btn--ghost" id="open-link" target="_blank" rel="noopener">Open<span aria-hidden="true">&nbsp;↗</span></a>
+              <p class="version"><span class="label">Version</span><b id="version">v1</b></p>
+            </div>
+          </div>
+        </div>
+        <p class="alert" id="alert" role="alert"></p>
+        <span class="serial" aria-hidden="true">No. 000001</span>
+      </div>
+    </form>
+    <form id="signin-form" novalidate></form>
+    <p class="vh" id="announce" aria-live="polite"></p>
+  </main>
+
+  <footer class="colophon on-cobalt">
+    <p>Plain text · Link-only by default · No account needed to read</p>
+  </footer>
+</Poster>
 
 <script>
-  const storageKey = 'slip:new-draft';
-  const note = document.querySelector('#note');
-  const status = document.querySelector('#draft-status');
-  const copy = document.querySelector('#copy-note');
-
-  if (!(note instanceof HTMLTextAreaElement) || !status || !(copy instanceof HTMLButtonElement)) {
-    throw new Error('Slip editor controls are missing.');
-  }
-
-  let saveTimer: number | undefined;
-
-  const saveDraft = () => {
-    window.clearTimeout(saveTimer);
-    saveTimer = undefined;
-
-    try {
-      if (note.value) {
-        localStorage.setItem(storageKey, note.value);
-        status.textContent = 'Draft saved on this device';
-      } else {
-        localStorage.removeItem(storageKey);
-        status.textContent = 'Local draft';
-      }
-    } catch {
-      status.textContent = 'Could not save your draft. Copy it before closing this page.';
-    }
-  };
-
-  try {
-    note.value = localStorage.getItem(storageKey) ?? '';
-    if (note.value) status.textContent = 'Draft saved on this device';
-  } catch {
-    status.textContent = 'Draft storage is unavailable in this browser.';
-  }
-  copy.disabled = !note.value.trim();
-
-  note.addEventListener('input', () => {
-    copy.disabled = !note.value.trim();
-    window.clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(saveDraft, 200);
-  });
-
-  window.addEventListener('pagehide', () => {
-    if (saveTimer !== undefined) saveDraft();
-  });
-
-  copy.addEventListener('click', async () => {
-    if (saveTimer !== undefined) saveDraft();
-    try {
-      await navigator.clipboard.writeText(note.value);
-      status.textContent = 'Text copied';
-    } catch {
-      status.textContent = 'Could not copy automatically. Select the note to copy it.';
-    }
-  });
+  import '../scripts/composer.ts';
 </script>
 
-<style is:global>
-  :root {
-    color-scheme: light;
-    font-family: system-ui, sans-serif;
-    color: #182d27;
-    background: #f5f4ed;
-    --muted: #4d6259;
-    --green: #295347;
-    --border: #d9ded3;
+<style>
+  /* ---------- Note ---------- */
+
+  .note-wrap { position: relative; margin-top: 12px; }
+  /* The textarea draws its focus as a deep-cobalt bar in the margin. */
+  .note-wrap::before {
+    content: "";
+    position: absolute;
+    left: -22px;
+    top: 4px;
+    bottom: 6px;
+    width: 4px;
+    border-radius: 2px;
+    background: var(--cobalt-deep);
+    transform: scaleY(0);
+    transform-origin: 50% 0;
+    transition: transform .25s var(--ease-out);
   }
+  .note-wrap:has(.note-input:focus-visible)::before { transform: scaleY(1); }
 
-  * { box-sizing: border-box; }
-
-  body {
-    min-block-size: 100dvh;
-    margin: 0;
-    padding-block-end: 4rem;
-    background: radial-gradient(ellipse at 85% 0%, #e7eee2, transparent 45rem);
-  }
-
-  .shell {
-    inline-size: min(61rem, calc(100% - 2.5rem));
-    margin-inline: auto;
-  }
-
-  .masthead {
-    display: flex;
-    align-items: center;
-    min-block-size: 5.25rem;
-    border-block-end: 1px solid var(--border);
-  }
-
-  .wordmark {
-    display: inline-flex;
-    align-items: center;
-    gap: .65rem;
-    padding-block: .5rem;
-    color: inherit;
-    font-size: 1.25rem;
-    font-weight: 750;
-    letter-spacing: -.04em;
-    text-decoration: none;
-  }
-
-  .mark {
-    inline-size: 1.5rem;
-    block-size: 1.7rem;
-    border-radius: .38rem .38rem .75rem .38rem;
-    background: linear-gradient(145deg, var(--green) 66%, #708f75 67%);
-    transform: rotate(-9deg);
-  }
-
-  main { padding-block-start: clamp(2.75rem, 7vw, 5.5rem); }
-
-  h1 {
-    margin: 0;
-    font-family: Georgia, serif;
-    font-size: clamp(2.8rem, 8vw, 6.35rem);
-    font-weight: 400;
-    letter-spacing: -.075em;
-    line-height: 1.02;
-  }
-
-  h1 em {
-    display: inline-block;
-    color: var(--green);
-  }
-
-  .intro {
-    max-inline-size: 42ch;
-    margin-block: 1.15rem clamp(2rem, 5vw, 3.5rem);
-    color: var(--muted);
-    font-size: 1.0625rem;
-    line-height: 1.6;
-  }
-
-  .editor {
-    border: 1px solid var(--border);
-    border-radius: 1.05rem;
-    background: #fffef9;
-    box-shadow: 0 .85rem 2.5rem #20352a0b;
-  }
-
-  .editor-header, .editor-footer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: .7rem 1rem;
-    padding: .9rem clamp(.875rem, 3vw, 1.4rem);
-  }
-
-  .editor-header { border-block-end: 1px solid var(--border); }
-  .editor-footer { border-block-start: 1px solid var(--border); }
-  label { font-weight: 650; }
-
-  .format, #draft-status, .noscript {
-    margin: 0;
-    color: var(--muted);
-    font-size: .875rem;
-    line-height: 1.5;
-  }
-
-  #draft-status { flex: 1 1 10rem; }
-  .noscript { padding: 0 1.4rem 1rem; }
-
-  textarea {
-    display: block;
-    inline-size: 100%;
-    min-block-size: 14rem;
-    padding: 1.4rem clamp(.875rem, 3vw, 1.4rem);
-    resize: vertical;
+  .note-input {
+    min-height: calc(3lh + 8px);
+    padding: 2px 0 6px;
     border: 0;
     border-radius: 0;
     background: transparent;
-    color: inherit;
-    font: 1rem / 1.65 ui-monospace, monospace;
+    resize: none;
+    field-sizing: content;
+    caret-color: var(--cobalt);
+    outline: none;
   }
+  .note-input::placeholder { color: var(--ghost); opacity: 1; }
+  .note-input[readonly] { cursor: default; }
+  .note-wrap.is-typing .note-input::placeholder { color: transparent; }
 
-  textarea::placeholder { color: #65756d; }
-
-  :is(a, textarea, button):focus-visible {
-    outline: 2px solid var(--green);
-    outline-offset: 3px;
+  /* Typed placeholder: "Paste" and then a kind of note, typed and erased. */
+  .typed {
+    position: absolute;
+    top: 0;
+    left: 0;
+    max-width: 100%;
+    margin: 0;
+    padding-top: 2px;
+    overflow: hidden;
+    font: 400 1.3125rem/1.6 var(--mono);
+    letter-spacing: -.01em;
+    color: var(--ink-2);
+    white-space: nowrap;
+    pointer-events: none;
   }
+  .typed-lead { color: var(--ghost); }
+  .typed-caret {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    margin-left: 1px;
+    vertical-align: -.18em;
+    background: var(--cobalt);
+    animation: blink 1.1s steps(1) infinite;
+  }
+  .note-wrap:has(.note-input:focus) .typed-caret { visibility: hidden; }
+  @keyframes blink { 50% { opacity: 0; } }
 
-  textarea:focus-visible { outline-offset: -3px; }
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font: 500 .9375rem/1.2 var(--mono);
+    font-variant-caps: all-small-caps;
+    letter-spacing: .12em;
+    color: var(--ink-2);
+  }
+  .status[data-tone="busy"] .status-dot { background: var(--paper); box-shadow: inset 0 0 0 2px var(--cobalt); }
+  .status[data-tone="error"] { color: var(--vermilion-text); }
+  .status[data-tone="error"] .status-dot { background: var(--vermilion-text); box-shadow: 0 0 0 3px rgb(196 54 15 / .16); }
 
-  button {
-    min-block-size: 2.75rem;
-    margin-inline-start: auto;
-    padding: .5rem 1.05rem;
-    border: 1px solid transparent;
-    border-radius: .55rem;
-    background: var(--green);
-    color: #fff;
-    font: inherit;
-    font-weight: 650;
+  /* ---------- Stub ---------- */
+
+  .stub-grid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "access meta" "actions actions";
+    gap: 26px 44px;
+    align-items: start;
+  }
+  .access-cell { grid-area: access; min-width: 0; }
+  .swap { display: grid; min-width: 0; }
+  .swap > * { grid-area: 1 / 1; min-width: 0; }
+  .swap--meta { grid-area: meta; }
+  .swap--actions { grid-area: actions; }
+
+  .access { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .access legend { float: left; width: 100%; margin-bottom: 10px; padding: 0; }
+  .opts { clear: both; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-left: -6px; }
+
+  /* Access radios are rubber stamps: the chosen one inked, the other a faint outline. */
+  .opt {
+    position: relative;
+    display: inline-flex;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .opt + .opt { --tilt: -3deg; }
+  .opt input {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .opt input:checked + .stamp-slot .stamp {
+    color: var(--vermilion);
+    filter: url(#ink);
+    mix-blend-mode: multiply;
+  }
+  .opt input:not(:checked) + .stamp-slot .stamp {
+    padding: calc(.6em + 1px) calc(.74em + 1px) calc(.54em + 1px);
+    border: 2px dashed rgb(255 75 31 / .5);
+    color: var(--ink-2);
+  }
+  .opt input:not(:checked) + .stamp-slot .stamp::after { display: none; }
+  .opt:hover input:not(:checked) + .stamp-slot .stamp { border-color: rgb(255 75 31 / .95); color: var(--ink); }
+  .opt input:focus-visible + .stamp-slot { outline: 3px solid var(--cobalt-deep); outline-offset: 3px; }
+
+  .access-desc {
+    max-width: 34ch;
+    margin: 12px 0 0;
+    font: 400 .875rem/1.45 var(--mono);
+    color: var(--ink-2);
+  }
+  .access-desc :global(b) { font-weight: 700; color: var(--ink); }
+
+  .field-error { margin: 4px 0 0; font: 600 .9375rem/1.45 var(--mono); color: var(--vermilion-text); }
+  .field-error:empty { display: none; }
+  .hint[data-tone="error"] { font-weight: 600; color: var(--vermilion-text); }
+
+  .prefix { flex: none; font: 400 1.0625rem/1 var(--mono); color: var(--ink-2); }
+
+  /* Publishing: the stub strains at the perforation while the server answers. */
+  .busy { display: none; gap: 7px; padding: 0 14px; }
+  .busy i { width: 8px; height: 8px; border-radius: 50%; background: rgb(255 255 255 / .85); }
+  .ticket[data-busy] .busy { display: inline-flex; }
+  .ticket[data-busy] .kbd { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .busy i { animation: hole 1s ease-in-out infinite; }
+    .busy i:nth-child(2) { animation-delay: .15s; }
+    .busy i:nth-child(3) { animation-delay: .3s; }
+  }
+  @keyframes hole { 50% { transform: scale(.45); opacity: .35; } }
+
+  .sent-actions { margin: 0 0 0 -12px; }
+  .sent-actions .text-btn { margin-right: 0; }
+
+  /* ---------- Issued link ---------- */
+
+  .url { margin: 10px 0 0; font: 400 1rem/1.2 var(--mono); color: var(--ink); }
+  .url-host { display: block; color: var(--ink-2); overflow-wrap: anywhere; }
+  /* The token prints as two rows of 16 characters, like a ticket code. */
+  .url-key {
+    display: block;
+    max-width: 16ch;
+    margin-top: 6px;
+    font: 700 1.3125rem/1.15 var(--mono);
+    letter-spacing: -.02em;
+    word-break: break-all;
+  }
+  .issued-actions { display: flex; align-items: center; gap: 12px; }
+  .issued-actions .btn:first-child { flex: 1; }
+  .issued-actions :global(.btn-icon) { margin-right: 8px; }
+  .version { display: grid; justify-items: end; min-width: 3.2rem; margin: 0 0 0 10px; }
+  .version b { font: 900 3rem/.82 var(--round); letter-spacing: -.05em; color: var(--ink); }
+
+  /* ---------- Modes ---------- */
+
+  /* The meta and action cells swap content in place, so the stub keeps its size. */
+  .ticket:not([data-mode="published"]) .issued-only { visibility: hidden; }
+  .ticket[data-mode="published"]:not(.is-tearing) .form-only { visibility: hidden; }
+  .ticket[data-mode="published"]:not(.is-tearing) .opt:has(input:not(:checked)) { visibility: hidden; }
+  .ticket[data-mode="published"] .stub {
+    margin-top: var(--fall);
+    transform: rotate(var(--land-r));
+    transform-origin: 100% 0;
   }
 
-  button:hover:enabled { background: #193c32; }
+  @media (prefers-reduced-motion: no-preference) {
+    .ticket { animation: ticket-in .8s cubic-bezier(.2, .8, .2, 1) both; }
+    /* Hovering or focusing Publish strains the perforation: the stub sags a hair. */
+    .ticket[data-mode="form"] .stub {
+      transform-origin: 100% 0;
+      transition: transform .4s var(--ease-out);
+    }
+    .ticket[data-mode="form"]:has(.publish:hover, .publish:focus-visible) .stub,
+    .ticket[data-busy] .stub { transform: translateY(3px) rotate(.35deg); }
+    @keyframes ticket-in { from { transform: translateY(56px); opacity: 0; } }
+  }
 
-  button:disabled {
-    border-color: var(--border);
-    background: #eef0e8;
-    color: var(--muted);
-    cursor: default;
+  @media (max-width: 680px) {
+    .note-wrap::before { left: -14px; width: 3px; }
+    .typed { font-size: 1rem; line-height: 1.65; }
+    .status { gap: 8px; font-size: .875rem; letter-spacing: .08em; }
+    .stub-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "access" "meta" "actions"; gap: 22px; }
+    .opts { gap: 8px 10px; margin-left: -4px; }
+    .opt input:checked + .stamp-slot .stamp { filter: url(#ink-sm); }
+    .access-desc { font-size: .8125rem; }
+    .url-key { font-size: 1.125rem; }
+    .issued-actions :global(.btn-icon) { display: none; }
+    .issued-actions .btn:first-child { justify-content: center; padding: 0 18px; }
+    .version { position: absolute; top: 22px; right: 44px; margin: 0; }
+    .version b { font-size: 2.25rem; }
   }
 </style>
