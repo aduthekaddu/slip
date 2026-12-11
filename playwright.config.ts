@@ -1,0 +1,29 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// scripts/verify.ts starts the app and its test services and sets these.
+const baseURL = process.env.SLIP_BASE_URL;
+const reportFile = process.env.SLIP_PLAYWRIGHT_REPORT;
+const outputDir = process.env.SLIP_PLAYWRIGHT_OUTPUT;
+
+if (!baseURL || !reportFile || !outputDir) {
+  throw new Error('The E2E tests need the built app and its test services. Run them with `npm run verify:01`.');
+}
+
+export default defineConfig({
+  testDir: 'tests',
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  forbidOnly: true,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  reporter: [['json', { outputFile: reportFile }]],
+  outputDir,
+  use: {
+    baseURL,
+    trace: 'off',
+    screenshot: 'off',
+    video: 'off',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+});
