@@ -4,14 +4,29 @@
 
 ## Run locally
 
-Use Node.js 24 or later.
+Use Node.js 24 or later and start Docker before starting Supabase.
 
 ```sh
 npm ci
-npm run dev
+npx supabase start
+cp -n .env.example .env
 ```
 
-Open the address Astro prints. The starter page saves one plain-text draft in the current browser and can copy it to the clipboard.
+Fill in `.env` with the local settings below. Run `npx supabase status` to see the service values.
+
+| Setting | Local value |
+| --- | --- |
+| `SLIP_ORIGIN` | The exact browser origin, including the scheme and port. The example matches the local Supabase sign-in settings. |
+| `SUPABASE_URL` | The Supabase project URL. |
+| `SUPABASE_PUBLISHABLE_KEY` | The Supabase publishable key. |
+| `DATABASE_URL` | The Postgres connection URL. |
+| `SLIP_SECRET` | A value generated once for this app with `openssl rand -hex 32`. Keep the same value across restarts. |
+
+```sh
+npm run dev -- --host 127.0.0.1 --port 4321
+```
+
+Open the address in `SLIP_ORIGIN`. To test email sign-in, open the Mailpit inbox shown by `npx supabase status`. If you change the browser origin, update the Supabase Auth redirect allowlist to match.
 
 ## Check and build
 
@@ -21,7 +36,7 @@ npm run build
 npm start
 ```
 
-The starter runs without service credentials. See [SPEC.md](SPEC.md) for the planned sharing, accounts, and storage features.
+`npm start` loads `.env` when it exists. Environment variables supplied by the host take precedence. Set `HOST` and `PORT` for the built server and set `SLIP_ORIGIN` to the address people open in their browser.
 
 ## Verify slice 01
 
