@@ -2,7 +2,8 @@ import {
   noteLimit, noteProblem, readSlugField, samePayload, suggestSlug,
   type PublishPayload, type PublishFailure, type PublishedShare, type SlugProblem, type Visibility,
 } from '../lib/rules.ts';
-import { backupKey, clearBackup, parseBackup, readBackup, tabId, writeBackup } from './backup.ts';
+import { backupKey, clearBackup, fingerprint, parseBackup, readBackup, tabId, writeBackup } from './backup.ts';
+import type { Backup } from './backup.ts';
 import { copyText } from './clipboard.ts';
 import { element } from './dom.ts';
 import { loadNewDraft, loadEditDraft, newDraft, saveDraft, settlePublish, type Draft } from './drafts.ts';
@@ -62,7 +63,9 @@ let revision = 0;
 let publishing = false;
 let lastInput = 0;
 let slugTimer: number | undefined;
-let remote: { draft: Draft; local: string } | null = null;
+let remote: Backup | null = null;
+// Fingerprint of the draft this tab last shared with other tabs: what it loaded or adopted.
+let base = '';
 let adoptTimer: number | undefined;
 
 function showStatus(text: string, tone: 'busy' | 'ok' | 'error'): void {
@@ -122,7 +125,7 @@ function save(checkpoint = false): Promise<void> {
   if (status.dataset.tone !== 'error') showStatus('Saving…', 'busy');
   draft = { ...draft, source: note.value, slug: slug.value, visibility: visibility(), savedAt: Date.now() };
   const snapshot = draft;
-  const copy = writeBackup(snapshot);
+  const copy = writeBackup(snapshot, base);
   saving = saving.catch(() => {}).then(() => saveDraft(snapshot)).then(
     () => {
       if (writing !== revision) return;
@@ -140,7 +143,7 @@ function save(checkpoint = false): Promise<void> {
 // The newest typing, written synchronously so a tab closed right now keeps it.
 function backUp(): void {
   if (!ready) return;
-  writeBackup({ ...draft, source: note.value, slug: slug.value, visibility: visibility(), savedAt: Date.now() });
+  writeBackup({ ...draft, source: note.value, slug: slug.value, visibility: visibility(), savedAt: Date.now() }, base);
 }
 
 function scheduleSave(): void {
@@ -429,14 +432,23 @@ note.addEventListener('keydown', (event) => {
   announce(publishedHint.textContent ?? '');
 });
 
+// What this tab shows, as a fingerprint. An edit page keeps its short URL and access.
+function contentOf(source: string, slugValue: string, access: Visibility): string {
+  return shareId ? fingerprint([source]) : fingerprint([source, slugValue, access]);
+}
+
+function shown(): string {
+  return contentOf(note.value, slug.value, visibility());
+}
+
 // Keep open tabs on the same draft. Another tab's newest typing arrives as a storage
-// event; take it once this tab has been quiet for a moment, unless this tab changed the
-// text meanwhile, in which case this tab's next save wins and the other tab follows.
+// event; take it once this tab has been quiet for a moment. If this tab has its own changes
+// that the other tab never saw, both tabs changed the draft at once: keep this tab's text.
 window.addEventListener('storage', (event) => {
   if (event.key !== backupKey(draft.key)) return;
   const incoming = parseBackup(event.newValue);
   if (!incoming || incoming.tab === tabId || incoming.draft.key !== draft.key) return;
-  remote = { draft: incoming.draft, local: note.value };
+  remote = incoming;
   scheduleAdopt();
 });
 
@@ -451,9 +463,16 @@ function adopt(): void {
     scheduleAdopt();
     return;
   }
-  const { draft: incoming, local } = remote;
+  const { draft: incoming, seen } = remote;
   remote = null;
-  if (note.value !== local) {
+  const mine = shown();
+  const theirs = contentOf(incoming.source, incoming.slug, incoming.visibility);
+  if (theirs === mine) {
+    base = mine;
+    return;
+  }
+  // Changed here since the last shared draft, and the other tab wrote without seeing it.
+  if (mine !== base && seen !== mine) {
     showStatus('This draft also changed in another tab. This tab’s text is kept.', 'ok');
     return;
   }
@@ -471,6 +490,7 @@ function adopt(): void {
     checkSlugSoon();
   }
   draft = { ...incoming, key: draft.key };
+  base = theirs;
   updateCount();
   if (status.dataset.tone !== 'error') showStatus('Updated from another tab', 'ok');
 }
@@ -503,7 +523,7 @@ if (/Macintosh/.test(navigator.userAgent)) element('shortcut', HTMLElement).text
 function recover(copy: Draft): void {
   const writing = ++revision;
   showStatus('Saving…', 'busy');
-  const seq = writeBackup(copy);
+  const seq = writeBackup(copy, base);
   saving = saving.catch(() => {}).then(() => saveDraft(copy, true)).then(
     () => {
       if (writing !== revision) return;
@@ -528,6 +548,7 @@ try {
   const backup = readBackup(draft.key)?.draft ?? null;
   const latest = backup ?? stored;
   if (latest) draft = { ...latest, key: draft.key };
+  base = contentOf(draft.source, draft.slug, draft.visibility);
   if (shareId && draft.base !== Number(form.dataset.base) && !draft.pending) {
     showFailure({ code: 'conflict', current: Number(form.dataset.base) });
   }
