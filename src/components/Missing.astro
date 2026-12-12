@@ -1,18 +1,5 @@
----
-// The one page for a share that does not exist and a share the viewer may not open, so the
-// two cannot be told apart.
----
-
-<section class="sheet missing">
-  <h1 class="missing-title">Nothing to read here</h1>
-  <p class="missing-copy">This link doesn’t lead to a note you can open. Check the address with the person who sent it.</p>
-  <p><a class="btn btn--ghost" href="/">Write a note</a></p>
+<section class="missing">
+  <h1>Nothing to read here</h1>
+  <p>Check the address with the person who sent you the link.</p>
+  <a href="/">Write a note</a>
 </section>
-
-<style>
-  .missing { display: grid; gap: 14px; }
-  .missing-title { margin: 0; font: 800 clamp(1.75rem, 5vw, 2.5rem)/1.1 var(--round); letter-spacing: -.02em; }
-  .missing-copy { margin: 0; max-width: 52ch; font: 400 1rem/1.55 var(--mono); color: var(--ink-2); }
-  .missing-copy a { color: var(--cobalt-deep); text-underline-offset: 3px; }
-  .missing p:last-child { margin: 8px 0 0; }
-</style>

@@ -1,9 +1,8 @@
-// Copies text and shows "Copied" over the button's label for a moment. The label stays in
-// place underneath, so the button keeps its accessible name; `announce` tells assistive tech.
+// Keep the accessible name stable while showing temporary feedback.
 const shownFor = 1600;
 const timers = new WeakMap<HTMLElement, number>();
 
-export async function copyText(text: string, button: HTMLElement, announce: (message: string) => void): Promise<void> {
+export async function copyText(text: string, button: HTMLElement, announce: (message: string) => void): Promise<boolean> {
   let copied = true;
   try {
     await navigator.clipboard.writeText(text);
@@ -19,4 +18,5 @@ export async function copyText(text: string, button: HTMLElement, announce: (mes
     button,
     window.setTimeout(() => delete button.dataset.copied, shownFor),
   );
+  return copied;
 }

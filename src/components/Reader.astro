@@ -1,27 +1,26 @@
 ---
 import type { SharedNote } from '../lib/server/read.ts';
-import CopyIcon from './CopyIcon.astro';
+import CopyButton from './CopyButton.astro';
 
 interface Props {
   note: SharedNote;
+  editPath?: string;
 }
 
-const { note } = Astro.props;
+const { note, editPath } = Astro.props;
 const published = note.publishedAt.toISOString();
-const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(note.publishedAt);
+const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(note.publishedAt);
 ---
 
-<article class="sheet reader">
-  <header class="reader-head">
-    <p class="label">Version {note.version} · <time datetime={published}>{shown} UTC</time></p>
-    <button type="button" class="text-btn" id="copy-note" hidden>
-      <CopyIcon />
-      <span class="copy-state"><span class="copy-label">Copy text</span><span class="copy-done" aria-hidden="true">Copied</span></span>
-    </button>
-  </header>
-  <pre class="note reader-note" id="reader-note">{note.source}</pre>
+<article>
+  <div class="tools">
+    {editPath && <a href={editPath}>Edit</a>}
+    <CopyButton id="copy-note" hidden />
+  </div>
+  <div class="note" id="reader-note">{note.source}</div>
+  <p class="metadata">Version {note.version} · <time datetime={published}>{shown}</time></p>
+  <p id="announce" role="status"></p>
 </article>
-<p class="vh" id="announce" aria-live="polite"></p>
 
 <script>
   import { copyText } from '../scripts/clipboard.ts';
@@ -35,8 +34,3 @@ const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 's
     copyText(text.textContent ?? '', button, (message) => (announcer.textContent = message)),
   );
 </script>
-
-<style>
-  .reader-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
-  .reader-note { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
-</style>

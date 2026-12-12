@@ -1,5 +1,5 @@
 // Tokens, digests, and derived keys. Uses only node:crypto so tests can import it.
-import { createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto';
 
 const slugKeyInfo = 'slip/slug-candidates/v1';
 // 32 letters and digits without the look-alikes l, o, 0, and 1: 5 bits per character.
@@ -35,4 +35,20 @@ export function slugCandidate(key: Buffer, ownerId: string, requestId: string, a
     slug += slugAlphabet[Number((bits >> BigInt(index * 5)) & 31n)];
   }
   return slug;
+}
+
+// Bind the sealed token to its owner and link. A fresh nonce precedes the GCM tag and ciphertext.
+export function sealToken(key: Buffer, context: string, token: string): Buffer {
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  cipher.setAAD(Buffer.from(context));
+  const encrypted = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
+  return Buffer.concat([nonce, cipher.getAuthTag(), encrypted]);
+}
+
+export function openToken(key: Buffer, context: string, sealed: Buffer): string {
+  const cipher = createDecipheriv('aes-256-gcm', key, sealed.subarray(0, 12));
+  cipher.setAAD(Buffer.from(context));
+  cipher.setAuthTag(sealed.subarray(12, 28));
+  return Buffer.concat([cipher.update(sealed.subarray(28)), cipher.final()]).toString('utf8');
 }

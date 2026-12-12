@@ -92,7 +92,7 @@ test('publish-link-only', async ({ page, browser, baseURL }) => {
   await owner.getByRole('button', { name: 'Publish', exact: true }).click();
 
   const open = owner.getByRole('link', { name: 'Open', exact: true });
-  await expect(open, 'the published ticket offers an Open link').toBeVisible();
+  await expect(open, 'the published note offers an Open link').toBeVisible();
   const href = (await open.getAttribute('href')) ?? '';
   const shareUrl = new URL(href, owner.url());
   recordSensitive('share link', shareUrl.href);
@@ -103,6 +103,42 @@ test('publish-link-only', async ({ page, browser, baseURL }) => {
   const sameOrigin = shareUrl.origin === new URL(baseURL ?? '').origin;
   observe(`Open link uses the app origin: ${sameOrigin}`);
   expect(sameOrigin, 'the Open link uses the app origin').toBe(true);
+
+  // Read the system clipboard, then use that exact value in a new session.
+  await owner.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const copy = owner.getByRole('button', { name: 'Copy link', exact: true });
+  await copy.click();
+  await expect(owner.locator('#announce')).toHaveText('Copied to the clipboard.');
+  const copied = await owner.evaluate(() => navigator.clipboard.readText());
+  expect(copied === shareUrl.href, 'Copy link put the exact Open URL on the clipboard').toBe(true);
+  observe('Copy link put the exact issued URL on the clipboard: true');
+
+  // A click grants transient clipboard access in Chromium even with no
+  // permissions pre-granted. Explicitly deny writes for this context.
+  await owner.evaluate(() => navigator.clipboard.writeText('manual copy test'));
+  const cdp = await owner.context().newCDPSession(owner);
+  const { targetInfo } = await cdp.send('Target.getTargetInfo');
+  await cdp.send('Browser.setPermission', {
+    browserContextId: targetInfo.browserContextId,
+    permission: { name: 'clipboard-write' },
+    origin: shareUrl.origin,
+    setting: 'denied',
+  });
+  await copy.click();
+  const manual = owner.getByRole('textbox', { name: 'Your link', exact: true });
+  await expect(manual, 'copy denial leaves the link visible').toBeVisible();
+  await expect(manual, 'the link is focused for manual copy').toBeFocused();
+  const selected = await manual.evaluate((input: HTMLInputElement) =>
+    input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0),
+  );
+  expect(selected === copied, 'manual copy selects the entire issued URL').toBe(true);
+  await expect(owner.getByText(/copy the selected link/i)).toBeVisible();
+  await owner.keyboard.press('ControlOrMeta+c');
+  await cdp.detach();
+  await owner.context().grantPermissions(['clipboard-read']);
+  const pasted = await owner.evaluate(() => navigator.clipboard.readText());
+  expect(pasted === copied, 'the manual copy put the same full URL on the clipboard').toBe(true);
+  observe('Clipboard denied: selected the full URL and copied it manually');
 
   const reader = await browser.newContext();
   try {
@@ -115,7 +151,7 @@ test('publish-link-only', async ({ page, browser, baseURL }) => {
     expect(hasBoth, 'the first HTML response contains both lines').toBe(true);
 
     const readerPage = await reader.newPage();
-    await readerPage.goto(shareUrl.href);
+    await readerPage.goto(copied);
     const keepsLines = (await readerPage.locator('main').innerText()).includes(edited);
     observe(`Reader <main> text holds both lines separated by a line break: ${keepsLines}`);
     expect(keepsLines, 'the reader preserves both lines').toBe(true);

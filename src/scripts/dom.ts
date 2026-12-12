@@ -4,7 +4,3 @@ export function element<T extends HTMLElement>(id: string, type: { new (): T; pr
   if (!(found instanceof type)) throw new Error(`Slip is missing #${id}.`);
   return found;
 }
-
-export function prefersReducedMotion(): boolean {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches;
-}

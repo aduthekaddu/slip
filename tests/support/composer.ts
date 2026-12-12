@@ -41,7 +41,7 @@ export function accessRadio(page: Page, value: Visibility): Locator {
   return page.locator(`input[name="visibility"][value="${value}"]`);
 }
 
-// The radio itself is a hidden 1px input behind its rubber stamp; a reader clicks the label.
+// Choose through the visible label as a reader would.
 export function accessOption(page: Page, value: Visibility): Locator {
   return page.locator(`label:has(input[name="visibility"][value="${value}"])`);
 }

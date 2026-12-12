@@ -1,0 +1,15 @@
+---
+import Composer from '../../../components/Composer.astro';
+import Missing from '../../../components/Missing.astro';
+import Page from '../../../layouts/Page.astro';
+import { readShortNote } from '../../../lib/server/read.ts';
+import { markShareResponse } from '../../../lib/server/share-response.ts';
+
+const note = await readShortNote(Astro.params.slug ?? '', Astro.locals.viewer?.id ?? null, true);
+markShareResponse(Astro.response.headers);
+if (!note) Astro.response.status = 404;
+---
+
+<Page title={note ? 'Edit note · Slip' : 'Nothing to read here · Slip'} share>
+  {note ? <Composer edit={note} /> : <Missing />}
+</Page>

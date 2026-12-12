@@ -175,8 +175,9 @@ test('lost-response-and-double-submit', async ({ browser, baseURL }) => {
     page.on('request', (request) => {
       if (new URL(request.url()).pathname === '/api/publish') sent += 1;
     });
-    await publishButton(page).click();
-    await publishButton(page).click();
+    // The result replaces Publish immediately. Deliver both clicks as a
+    // single browser gesture before waiting for the result.
+    await publishButton(page).dblclick();
     await expect(page.locator('#ticket'), 'the double-clicked publish finishes').toHaveAttribute(
       'data-mode',
       'published',
@@ -184,6 +185,7 @@ test('lost-response-and-double-submit', async ({ browser, baseURL }) => {
     const doubled = (await sharesOf(owner.email)).filter((share) => share.slug === doubleSlug);
     observe(`Double-clicking Publish sent ${sent} requests and made ${doubled.length} share`);
     observe(`Versions after the double click: ${doubled[0]?.versions ?? 0}`);
+    expect(sent, 'a double click sends only one publish request').toBe(1);
     expect(doubled.length, 'double-clicking Publish makes one share').toBe(1);
     expect(doubled[0]?.versions, 'double-clicking Publish makes one version').toBe(1);
   } finally {

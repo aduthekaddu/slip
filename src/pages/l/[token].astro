@@ -1,8 +1,7 @@
 ---
-import Masthead from '../../components/Masthead.astro';
 import Missing from '../../components/Missing.astro';
 import Reader from '../../components/Reader.astro';
-import Poster from '../../layouts/Poster.astro';
+import Page from '../../layouts/Page.astro';
 import { readLinkNote } from '../../lib/server/read.ts';
 import { markShareResponse } from '../../lib/server/share-response.ts';
 
@@ -13,9 +12,6 @@ markShareResponse(Astro.response.headers);
 if (!note) Astro.response.status = 404;
 ---
 
-<Poster title={note ? 'A note on Slip' : 'Nothing to read here · Slip'} share>
-  <Masthead size="small" stop="pass" />
-  <main class="stage">
-    {note ? <Reader note={note} /> : <Missing />}
-  </main>
-</Poster>
+<Page title={note ? 'A note on Slip' : 'Nothing to read here · Slip'} share>
+  {note ? <Reader note={note} /> : <Missing />}
+</Page>

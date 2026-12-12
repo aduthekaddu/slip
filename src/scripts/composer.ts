@@ -1,31 +1,21 @@
-// The editor on `/`: keeps the draft in IndexedDB, asks for email sign-in when needed,
-// and publishes the draft with a request ID saved beside it so a retry can never publish twice.
 import {
-  noteProblem,
-  readSlugField,
-  isVisibility,
-  type NoteProblem,
-  type CreatePayload,
-  type PublishFailure,
-  type PublishedShare,
-  type SlugProblem,
-  type Visibility,
+  noteProblem, readSlugField, samePayload,
+  type PublishPayload, type PublishFailure, type PublishedShare, type SlugProblem, type Visibility,
 } from '../lib/rules.ts';
 import { copyText } from './clipboard.ts';
-import { element, prefersReducedMotion } from './dom.ts';
-import { loadNewDraft, newDraft, saveDraft, settleFirstPublish, type Draft } from './drafts.ts';
-import { isSubmitShortcut, showShortcutChips } from './keys.ts';
+import { element } from './dom.ts';
+import { loadNewDraft, loadEditDraft, newDraft, saveDraft, settlePublish, type Draft } from './drafts.ts';
+import { isSubmitShortcut } from './keys.ts';
 import { looksLikeEmail, sendSignInLink } from './sign-in.ts';
 
-type Tone = 'busy' | 'ok' | 'error';
-
-const ticket = element('ticket', HTMLFormElement);
+const form = element('ticket', HTMLFormElement);
+const shareId = form.dataset.share;
 const note = element('note', HTMLTextAreaElement);
 const status = element('status', HTMLElement);
-const statusText = element('status-text', HTMLElement);
 const noteError = element('note-error', HTMLElement);
 const copyButton = element('copy-text', HTMLButtonElement);
 const accessDesc = element('access-desc', HTMLElement);
+const radios = form.querySelectorAll<HTMLInputElement>('input[name="visibility"]');
 const slug = element('slug', HTMLInputElement);
 const slugHint = element('slug-hint', HTMLElement);
 const publishButton = element('publish', HTMLButtonElement);
@@ -36,381 +26,305 @@ const email = element('email', HTMLInputElement);
 const sentPanel = element('sent-panel', HTMLElement);
 const sent = element('sent', HTMLElement);
 const sentAddress = element('sent-address', HTMLElement);
-const changeEmail = element('change-email', HTMLButtonElement);
-const urlHost = element('url-host', HTMLElement);
-const urlKey = element('url-key', HTMLElement);
+const sendButton = element('send-link', HTMLButtonElement);
+const issued = element('issued', HTMLElement);
+const url = element('issued-url', HTMLInputElement);
 const copyLink = element('copy-link', HTMLButtonElement);
 const openLink = element('open-link', HTMLAnchorElement);
-const versionLabel = element('version', HTMLElement);
 const alertBox = element('alert', HTMLElement);
 const announcer = element('announce', HTMLElement);
-const tagline = document.getElementById('tagline');
 
-const slugHintText = slugHint.textContent ?? '';
-const accessText: Record<Visibility, string> = {
-  link: 'Anyone with a separate, random <b>/l/</b> link can open it.',
-  public: 'Anyone with the <b>/share/</b> address can open it.',
-};
-const noteMessages: Record<NoteProblem, string> = {
+const noteMessages = {
   blank: 'Write something before you publish.',
   too_long: 'This note is too long. Keep it to 100,000 characters.',
 };
-const slugMessages: Record<SlugProblem, string> = {
+const slugMessages = {
   too_long: 'Use 64 characters or fewer.',
   bad_char: 'Use only letters, digits, and hyphens.',
   edge_hyphen: 'Start and end with a letter or digit.',
+  slug_taken: 'This short URL is taken. Choose another.',
 };
 
-let draft: Draft = newDraft('', '', 'link');
-// False until the stored draft is read, so an early keystroke cannot be overwritten by it.
+let draft = newDraft('', '', 'link');
 let ready = false;
 let saveTimer: number | undefined;
 let saving: Promise<void> = Promise.resolve();
+let revision = 0;
 let publishing = false;
 
-function announce(message: string): void {
-  announcer.textContent = '';
-  window.setTimeout(() => (announcer.textContent = message), 50);
-}
-
-function showStatus(text: string, tone: Tone): void {
-  statusText.textContent = text;
+function showStatus(text: string, tone: 'busy' | 'ok' | 'error'): void {
+  status.textContent = text;
   status.dataset.tone = tone;
 }
 
-function showAlert(text: string): void {
-  alertBox.textContent = text;
-}
-
 function visibility(): Visibility {
-  const checked = ticket.querySelector<HTMLInputElement>('input[name="visibility"]:checked');
-  return checked && isVisibility(checked.value) ? checked.value : 'link';
+  return form.querySelector('input[value="public"]:checked') ? 'public' : 'link';
 }
 
 function setVisibility(value: Visibility): void {
-  for (const radio of ticket.querySelectorAll<HTMLInputElement>('input[name="visibility"]')) {
-    radio.checked = radio.value === value;
-  }
-  accessDesc.innerHTML = accessText[value];
+  for (const radio of radios) radio.checked = radio.value === value;
+  accessDesc.textContent = value === 'public'
+    ? 'Anyone with the short URL can read this note.'
+    : 'Only the separate random link lets others read this note.';
 }
 
-function payload(): CreatePayload {
+function payload(): PublishPayload {
+  if (shareId && draft.base !== null) return { kind: 'edit', shareId, base: draft.base, source: note.value };
   return { kind: 'create', source: note.value, slug: slug.value, visibility: visibility() };
 }
 
-function samePayload(a: CreatePayload, b: CreatePayload): boolean {
-  return a.source === b.source && a.slug === b.slug && a.visibility === b.visibility;
-}
-
-// ---------- Saving ----------
-
-function snapshot(): Draft {
-  const current = payload();
-  return { ...draft, source: current.source, slug: current.slug, visibility: current.visibility, savedAt: Date.now() };
-}
-
-// Writes the editor's current state. Saves run one after another, so the last one wins.
+// Mark even immediate saves busy synchronously. An older completion must never
+// report "Saved" while a newer change is debouncing or waiting for IndexedDB.
 function save(): Promise<void> {
   window.clearTimeout(saveTimer);
   saveTimer = undefined;
   if (!ready) return saving;
-  draft = snapshot();
-  const next = { ...draft };
-  saving = saving
-    .catch(() => {})
-    .then(() => saveDraft(next))
-    .then(
-      () => showStatus('Saved on this device', 'ok'),
-      (error: unknown) => {
-        showStatus('Couldn’t save on this device. Copy your text before you leave.', 'error');
-        throw error;
-      },
-    );
+  const writing = ++revision;
+  showStatus('Saving…', 'busy');
+  draft = { ...draft, source: note.value, slug: slug.value, visibility: visibility(), savedAt: Date.now() };
+  const snapshot = draft;
+  saving = saving.catch(() => {}).then(() => saveDraft(snapshot)).then(
+    () => {
+      if (writing === revision) showStatus('Saved on this device', 'ok');
+    },
+    (error: unknown) => {
+      if (writing === revision) showStatus('Couldn’t save on this device. Copy your text before you leave.', 'error');
+      throw error;
+    },
+  );
   return saving;
 }
 
 function scheduleSave(): void {
   if (!ready) return;
+  revision++;
   window.clearTimeout(saveTimer);
   showStatus('Saving…', 'busy');
   saveTimer = window.setTimeout(() => void save().catch(() => {}), 250);
 }
 
-// ---------- Field errors ----------
-
-function setNoteError(problem: NoteProblem | null): void {
-  noteError.textContent = problem ? noteMessages[problem] : '';
-  if (problem) note.setAttribute('aria-invalid', 'true');
-  else note.removeAttribute('aria-invalid');
-}
-
-function setSlugError(problem: SlugProblem | null): void {
-  slugHint.textContent = problem ? slugMessages[problem] : slugHintText;
+function setSlugError(problem: SlugProblem | 'slug_taken' | null): void {
+  slugHint.textContent = problem ? slugMessages[problem] : '';
   slugHint.dataset.tone = problem ? 'error' : '';
-  if (problem) slug.setAttribute('aria-invalid', 'true');
-  else slug.removeAttribute('aria-invalid');
+  slug.setAttribute('aria-invalid', String(!!problem));
 }
 
-function clearErrors(): void {
-  setNoteError(null);
-  setSlugError(null);
-  showAlert('');
+function validate(focus: boolean): boolean {
+  const problem = noteProblem(note.value);
+  const field = readSlugField(slug.value);
+  noteError.textContent = problem ? noteMessages[problem] : '';
+  note.setAttribute('aria-invalid', String(!!problem));
+  setSlugError(field.ok ? null : field.problem);
+  if (focus && problem) note.focus();
+  else if (focus && !field.ok) slug.focus();
+  return !problem && field.ok;
 }
 
-// Checks the same rules the server applies. Returns false and shows the errors when invalid.
-function validate(current: CreatePayload): boolean {
-  const sourceProblem = noteProblem(current.source);
-  const slugField = readSlugField(current.slug);
-  setNoteError(sourceProblem);
-  setSlugError(slugField.ok ? null : slugField.problem);
-  if (sourceProblem) note.focus();
-  else if (!slugField.ok) slug.focus();
-  return !sourceProblem && slugField.ok;
-}
-
-// ---------- Sign-in ----------
-
-type Step = 'publish' | 'signin' | 'sent';
-
-function showStep(step: Step): void {
+function showStep(step: 'publish' | 'signin' | 'sent'): void {
   publishCell.hidden = step !== 'publish';
   signinPanel.hidden = step !== 'signin';
   sentPanel.hidden = step !== 'sent';
 }
 
-async function askToSignIn(): Promise<void> {
-  ticket.dataset.signedIn = 'false';
-  await save().catch(() => {});
+function askToSignIn(): void {
+  form.dataset.signedIn = 'false';
   showStep('signin');
   email.focus();
 }
 
 signinForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (sendButton.disabled) return;
   const address = email.value.trim();
   if (!looksLikeEmail(address)) {
-    showAlert('Enter the email address to send the link to.');
+    alertBox.textContent = 'Enter the email address to send the link to.';
     email.setAttribute('aria-invalid', 'true');
     email.focus();
     return;
   }
   email.removeAttribute('aria-invalid');
-  showAlert('');
-  await save().catch(() => {});
-  const result = await sendSignInLink(address, '/');
-  if (!result.ok) {
-    showAlert(result.message);
-    return;
+  alertBox.textContent = '';
+  sendButton.disabled = true;
+  try {
+    await save();
+    const result = await sendSignInLink(address, location.pathname);
+    if (!result.ok) {
+      alertBox.textContent = result.message;
+      return;
+    }
+    sentAddress.textContent = address;
+    showStep('sent');
+    sent.focus();
+  } catch {
+    // Keep the editor open with the save error instead of risking an unsaved draft.
+  } finally {
+    sendButton.disabled = false;
   }
-  sentAddress.textContent = address;
-  showStep('sent');
-  sent.focus();
 });
 
-changeEmail.addEventListener('click', () => {
+element('change-email', HTMLButtonElement).addEventListener('click', () => {
   showStep('signin');
   email.select();
 });
 
-// ---------- Publishing ----------
-
-function setBusy(busy: boolean): void {
-  publishing = busy;
-  if (busy) {
-    ticket.dataset.busy = '';
-    publishButton.setAttribute('aria-disabled', 'true');
-  } else {
-    delete ticket.dataset.busy;
-    publishButton.removeAttribute('aria-disabled');
-  }
-}
-
-function showIssued(share: PublishedShare): void {
-  const url = new URL(share.url);
-  const prefix = share.visibility === 'link' ? '/l/' : '/share/';
-  urlHost.textContent = `${url.host}${prefix}`;
-  urlKey.textContent = url.pathname.slice(prefix.length);
-  openLink.href = url.href;
-  versionLabel.textContent = `v${share.version}`;
-  setVisibility(share.visibility);
+async function showIssued(share: PublishedShare, request: NonNullable<Draft['pending']>): Promise<void> {
+  const changed = !samePayload(request.payload, payload());
   note.readOnly = true;
   slug.readOnly = true;
-  ticket.dataset.mode = 'published';
-  if (tagline) tagline.dataset.stop = 'pass';
-  announce(`Published. Your link is ready to copy.`);
+  element('access', HTMLFieldSetElement).disabled = true;
+  try {
+    await (saveTimer === undefined ? saving : save());
+    await settlePublish(draft.key, request.requestId, share.version);
+    showStatus(changed ? 'Your later changes are saved separately on this device.' : '', 'ok');
+  } catch {
+    showStatus('Published, but the local draft couldn’t be updated. Copy any changes before leaving.', 'error');
+  }
+  url.value = share.url;
+  openLink.href = share.url;
+  element('edit-link', HTMLAnchorElement).href = `/share/${share.slug}/edit`;
+  element('version', HTMLElement).textContent = `Version ${share.version}`;
+  element('published-access', HTMLElement).textContent = share.visibility === 'link' ? 'Link-only' : 'Public';
+  if (changed) {
+    const resume = element(shareId ? 'edit-link' : 'new-note', HTMLAnchorElement);
+    resume.textContent = 'Continue draft';
+  }
+  form.dataset.mode = 'published';
+  issued.hidden = false;
+  announcer.textContent = 'Published. Your link is ready to copy.';
   copyLink.focus();
 }
 
-async function tearOff(): Promise<void> {
-  if (prefersReducedMotion()) return;
-  const stub = document.getElementById('stub');
-  if (!stub) return;
-  ticket.classList.add('is-tearing');
-  const fall = getComputedStyle(ticket).getPropertyValue('--fall').trim() || '40px';
-  const turn = getComputedStyle(ticket).getPropertyValue('--land-r').trim() || '1.6deg';
-  await stub
-    .animate(
-      [
-        { transform: 'translateY(3px) rotate(.35deg)' },
-        { transform: `translateY(calc(${fall} + 14px)) rotate(calc(${turn} * 1.6))`, offset: 0.6 },
-        { transform: `translateY(${fall}) rotate(${turn})` },
-      ],
-      { duration: 650, easing: 'cubic-bezier(.2, .7, .2, 1)' },
-    )
-    .finished.catch(() => {});
-  ticket.classList.remove('is-tearing');
+function showFailure(failure: PublishFailure): void {
+  switch (failure.code) {
+    case 'unauthenticated':
+      askToSignIn();
+      return;
+    case 'invalid':
+      validate(true);
+      alertBox.textContent = 'Fix the highlighted field, then publish again.';
+      return;
+    case 'slug_taken':
+      setSlugError('slug_taken');
+      slug.focus();
+      return;
+    case 'conflict':
+      alertBox.textContent = `Version ${failure.current} was published elsewhere. Your draft is saved here.`;
+      element('review', HTMLAnchorElement).hidden = false;
+      return;
+    case 'request_reused':
+      alertBox.textContent = 'This publish request was already used. Check your draft before trying again.';
+      return;
+    case 'rate_limited':
+      alertBox.textContent = 'Too many publishes. Wait a few minutes and try again.';
+      return;
+    default:
+      alertBox.textContent = 'Couldn’t publish this note. Your draft is still here.';
+  }
 }
 
 async function publish(): Promise<void> {
-  if (publishing || !ready || ticket.dataset.mode === 'published') return;
-  clearErrors();
-  const current = payload();
-  if (!validate(current)) return;
-  if (ticket.dataset.signedIn !== 'true') {
-    await askToSignIn();
+  if (publishing || !ready || form.dataset.mode === 'published') return;
+  alertBox.textContent = '';
+  draft = { ...draft, validated: true };
+  if (!validate(true)) {
+    await save().catch(() => {});
     return;
   }
-
-  // Reuse the saved request ID while the draft is unchanged, so a retry after a lost
-  // response returns the first result instead of publishing again.
-  const pending =
-    draft.pending && draft.pending.payload.kind === 'create' && samePayload(draft.pending.payload, current)
-      ? draft.pending
-      : { requestId: crypto.randomUUID(), payload: current };
-  draft = { ...snapshot(), pending };
-  setBusy(true);
+  const current = payload();
+  const pending = draft.pending && samePayload(draft.pending.payload, current)
+    ? draft.pending
+    : { requestId: crypto.randomUUID(), payload: current };
+  draft = { ...draft, pending };
+  publishing = true;
+  publishButton.setAttribute('aria-busy', 'true');
   try {
-    try {
-      await save();
-    } catch {
-      // The status already says the draft is not saved; publishing can still go ahead.
-    }
-    let response: Response;
-    try {
-      response = await fetch('/api/publish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...pending.payload, requestId: pending.requestId }),
-      });
-    } catch {
-      showAlert('Couldn’t reach Slip. Your draft is saved on this device. Check your connection and try again.');
+    // Persist the exact request before navigation or a write that might lose its response.
+    await save();
+    if (form.dataset.signedIn !== 'true') {
+      askToSignIn();
       return;
     }
-    const body = (await response.json().catch(() => null)) as PublishedShare | PublishFailure | null;
-    if (response.ok && body && 'url' in body) {
-      if (pending.payload.kind === 'create') {
-        await settleFirstPublish(pending.payload, body.shareId, body.version).catch(() => {});
-      }
-      draft = { ...draft, pending: null };
-      await tearOff();
-      showIssued(body);
-      return;
-    }
-    if (response.status === 401) {
-      await askToSignIn();
-      return;
-    }
-    if (body && 'code' in body && body.code === 'invalid') {
-      setNoteError(body.fields.source ?? null);
-      setSlugError(body.fields.slug ?? null);
-      showAlert('Fix the highlighted field, then publish again.');
-      return;
-    }
-    showAlert('Couldn’t publish. Your draft is saved on this device. Try again.');
+    const response = await fetch('/api/publish', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...pending.payload, requestId: pending.requestId }),
+    });
+    const body = (await response.json()) as PublishedShare | PublishFailure;
+    if (response.ok && 'url' in body) await showIssued(body, pending);
+    else if ('code' in body) showFailure(body);
+  } catch {
+    if (status.dataset.tone !== 'error') alertBox.textContent = 'Couldn’t confirm publication. Check your connection and retry.';
   } finally {
-    setBusy(false);
+    publishing = false;
+    publishButton.removeAttribute('aria-busy');
   }
 }
 
-ticket.addEventListener('submit', (event) => {
+form.addEventListener('submit', (event) => {
   event.preventDefault();
   void publish();
 });
-
 document.addEventListener('keydown', (event) => {
   if (!isSubmitShortcut(event)) return;
   event.preventDefault();
-  if (!signinPanel.hidden && signinPanel.contains(document.activeElement)) signinForm.requestSubmit();
-  else void publish();
+  if (!signinPanel.hidden) signinForm.requestSubmit();
+  else if (!publishCell.hidden) void publish();
 });
 
-// ---------- Editing ----------
-
 note.addEventListener('input', () => {
-  setNoteError(null);
-  updateTyped();
+  noteError.textContent = '';
+  note.removeAttribute('aria-invalid');
   scheduleSave();
 });
 slug.addEventListener('input', () => {
   setSlugError(null);
   scheduleSave();
 });
-ticket.addEventListener('change', (event) => {
-  if (event.target instanceof HTMLInputElement && event.target.name === 'visibility') {
-    setVisibility(visibility());
-    void save().catch(() => {});
-  }
+for (const radio of radios) radio.addEventListener('change', () => {
+  setVisibility(visibility());
+  void save().catch(() => {});
 });
 window.addEventListener('pagehide', () => {
   if (saveTimer !== undefined) void save().catch(() => {});
 });
 
-copyButton.addEventListener('click', () => void copyText(note.value, copyButton, announce));
-copyLink.addEventListener('click', () => void copyText(openLink.href, copyLink, announce));
-
-// ---------- Typed placeholder ----------
-
-// While the note is empty, the placeholder types kinds of note after "Paste".
-const typed = document.getElementById('typed');
-const typedWord = document.getElementById('typed-word');
-const noteWrap = document.getElementById('note-wrap');
-const kinds = ['a deploy checklist', 'a snippet', 'meeting notes', 'an address', 'a recipe'];
-let typing: number | undefined;
-
-function updateTyped(): void {
-  if (!typed || !typedWord || !noteWrap) return;
-  const show = ready && note.value === '' && !note.readOnly && !prefersReducedMotion();
-  typed.hidden = !show;
-  noteWrap.classList.toggle('is-typing', show);
-  if (show && typing === undefined) runTyped(0, 0, 1);
-  if (!show && typing !== undefined) {
-    window.clearTimeout(typing);
-    typing = undefined;
-  }
+function announce(message: string): void {
+  announcer.textContent = message;
 }
-
-function runTyped(kind: number, length: number, step: 1 | -1): void {
-  if (!typedWord) return;
-  const word = kinds[kind];
-  typedWord.textContent = word.slice(0, length);
-  let delay = step === 1 ? 70 : 35;
-  let next: [number, number, 1 | -1] = [kind, length + step, step];
-  if (step === 1 && length === word.length) {
-    delay = 1600;
-    next = [kind, length - 1, -1];
-  } else if (step === -1 && length === 0) {
-    delay = 300;
-    next = [(kind + 1) % kinds.length, 1, 1];
+copyButton.addEventListener('click', async () => {
+  if (!(await copyText(note.value, copyButton, announce))) note.select();
+});
+copyLink.addEventListener('click', async () => {
+  alertBox.textContent = '';
+  if (!(await copyText(url.value, copyLink, announce))) {
+    url.focus();
+    url.select();
+    alertBox.textContent = 'Copy the selected link using your device’s Copy command.';
   }
-  typing = window.setTimeout(() => runTyped(...next), delay);
-}
+});
 
-// ---------- Start ----------
-
-showShortcutChips();
 if (new URLSearchParams(location.search).get('signin') === 'failed') {
-  showAlert('That sign-in link didn’t work. It may have expired or been opened in another browser. Send a new one.');
+  alertBox.textContent = 'That sign-in link didn’t work. Request another in this browser.';
 }
-
+if (shareId) {
+  draft = { ...newDraft(note.value, slug.value, visibility()), key: `share:${shareId}`, base: Number(form.dataset.base) };
+}
 try {
-  const stored = await loadNewDraft();
+  const stored = shareId ? await loadEditDraft(shareId) : await loadNewDraft();
   if (stored) draft = stored;
+  if (shareId && draft.base !== Number(form.dataset.base) && !draft.pending) {
+    showFailure({ code: 'conflict', current: Number(form.dataset.base) });
+  }
   note.value = draft.source;
   slug.value = draft.slug;
   setVisibility(draft.visibility);
-  showStatus(draft.source ? 'Saved on this device' : 'Drafts save on this device', 'ok');
+  if (draft.validated) validate(false);
+  showStatus(stored ? 'Saved on this device' : '', 'ok');
 } catch {
   showStatus('Couldn’t open drafts on this device. Copy your text before you leave.', 'error');
 }
 ready = true;
-updateTyped();
+note.readOnly = false;
+if (document.activeElement === document.body && matchMedia('(pointer: fine)').matches) {
+  note.focus({ preventScroll: true });
+}

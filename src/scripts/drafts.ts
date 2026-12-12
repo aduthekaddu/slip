@@ -1,5 +1,5 @@
 // Drafts live in IndexedDB: database `slip`, store `drafts`, one record per draft slot.
-import type { CreatePayload, PublishPayload, Visibility } from '../lib/rules.ts';
+import type { PublishPayload, Visibility } from '../lib/rules.ts';
 
 export type DraftKey = 'new' | `share:${string}`;
 
@@ -10,6 +10,7 @@ export type Draft = {
   visibility: Visibility; // used only by 'new'
   base: number | null; // the version this text is based on; null for 'new'
   pending: { requestId: string; payload: PublishPayload } | null;
+  validated?: boolean;
   savedAt: number;
 };
 
@@ -96,31 +97,27 @@ export async function saveDraft(draft: Draft): Promise<void> {
   await done;
 }
 
-// After the first publish the text belongs to the share's slot. The 'new' slot is cleared
-// only when it still holds exactly what was published, in the same transaction.
-export async function settleFirstPublish(published: CreatePayload, shareId: string, version: number): Promise<void> {
+export async function loadEditDraft(shareId: string): Promise<Draft | null> {
+  const db = await open();
+  const request = db.transaction(store).objectStore(store).get(`share:${shareId}`);
+  return (await result(request)) ?? null;
+}
+
+// Acknowledge only this request, never another tab's pending work. With no
+// unsent changes the next visit reads the latest server version.
+export async function settlePublish(key: DraftKey, requestId: string, version: number): Promise<void> {
   const db = await open();
   const transaction = db.transaction(store, 'readwrite');
   const done = committed(transaction);
   const drafts = transaction.objectStore(store);
-  const current = (await result(drafts.get('new'))) as Draft | undefined;
-  const settled: Draft = {
-    key: `share:${shareId}`,
-    source: published.source,
-    slug: '',
-    visibility: published.visibility,
-    base: version,
-    pending: null,
-    savedAt: Date.now(),
-  };
-  drafts.put(settled);
-  if (
-    current &&
-    current.source === published.source &&
-    current.slug === published.slug &&
-    current.visibility === published.visibility
-  ) {
-    drafts.delete('new');
+  const current = (await result(drafts.get(key))) as Draft | undefined;
+  if (current?.pending?.requestId === requestId) {
+    const { payload } = current.pending;
+    const unchanged = current.source === payload.source && (payload.kind === 'edit'
+      ? current.base === payload.base
+      : current.slug === payload.slug && current.visibility === payload.visibility);
+    if (unchanged) drafts.delete(key);
+    else drafts.put({ ...current, pending: null, base: payload.kind === 'edit' ? version : null });
   }
   await done;
 }
