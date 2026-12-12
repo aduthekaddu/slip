@@ -159,6 +159,7 @@ button:disabled { cursor: progress; opacity: 0.55; }
   left: -0.75rem;
   display: grid;
   gap: 0.6rem;
+  width: max-content;
   min-width: 15rem;
   max-width: calc(100vw - 2 * var(--edge));
   padding: 0.9rem 1rem;
