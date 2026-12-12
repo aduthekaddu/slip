@@ -28,7 +28,9 @@ jobs:
         id: suite
         env:
           TMPDIR: ${{ runner.temp }}
-        run: npm run verify:01
+        run: |
+          npm run verify:01
+          node .agents/skills/verify-slip/doctor.mjs "$RUNNER_TEMP"/slip-verify-01-*/report.json
 
       # Exclude log text, error messages and browser data even if the scan failed.
       - name: Extract failure summary

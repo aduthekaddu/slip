@@ -31,16 +31,7 @@ If anything looks wrong, set `REPORT` to the absolute path printed after
 `Report:` and run this read-only check from the same checkout.
 
 ```sh
-node -e '
-const r = require(process.env.REPORT)
-const head = require("node:child_process").execSync("git rev-parse HEAD").toString().trim()
-const checks = [...r.steps, ...r.preflight]
-for (const name of ["build", "stack", "app", "editor loads", "Postgres answers", "test inbox answers"]) {
-  if (!checks.some(c => c.name === name && c.ok)) throw Error(name)
-}
-if (head !== r.revision) throw Error("Different revision")
-console.log(head, {dirty: r.dirty}, r.outcome, r.cleanup, r.scan.ok)
-'
+node .agents/skills/verify-slip/doctor.mjs "$REPORT"
 ```
 
 This checks the completed run. The runner itself probes the editor, database
