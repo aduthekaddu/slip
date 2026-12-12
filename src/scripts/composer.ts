@@ -5,8 +5,8 @@ import {
   readSlugField,
   isVisibility,
   type NoteProblem,
+  type CreatePayload,
   type PublishFailure,
-  type PublishPayload,
   type PublishedShare,
   type SlugProblem,
   type Visibility,
@@ -94,12 +94,12 @@ function setVisibility(value: Visibility): void {
   accessDesc.innerHTML = accessText[value];
 }
 
-function payload(): PublishPayload {
+function payload(): CreatePayload {
   return { kind: 'create', source: note.value, slug: slug.value, visibility: visibility() };
 }
 
-function samePayload(a: PublishPayload, b: PublishPayload): boolean {
-  return a.kind === b.kind && a.source === b.source && a.slug === b.slug && a.visibility === b.visibility;
+function samePayload(a: CreatePayload, b: CreatePayload): boolean {
+  return a.source === b.source && a.slug === b.slug && a.visibility === b.visibility;
 }
 
 // ---------- Saving ----------
@@ -158,7 +158,7 @@ function clearErrors(): void {
 }
 
 // Checks the same rules the server applies. Returns false and shows the errors when invalid.
-function validate(current: PublishPayload): boolean {
+function validate(current: CreatePayload): boolean {
   const sourceProblem = noteProblem(current.source);
   const slugField = readSlugField(current.slug);
   setNoteError(sourceProblem);
@@ -274,7 +274,7 @@ async function publish(): Promise<void> {
   // Reuse the saved request ID while the draft is unchanged, so a retry after a lost
   // response returns the first result instead of publishing again.
   const pending =
-    draft.pending && samePayload(draft.pending.payload, current)
+    draft.pending && draft.pending.payload.kind === 'create' && samePayload(draft.pending.payload, current)
       ? draft.pending
       : { requestId: crypto.randomUUID(), payload: current };
   draft = { ...snapshot(), pending };
@@ -298,7 +298,9 @@ async function publish(): Promise<void> {
     }
     const body = (await response.json().catch(() => null)) as PublishedShare | PublishFailure | null;
     if (response.ok && body && 'url' in body) {
-      await settleFirstPublish(pending.payload, body.shareId, body.version).catch(() => {});
+      if (pending.payload.kind === 'create') {
+        await settleFirstPublish(pending.payload, body.shareId, body.version).catch(() => {});
+      }
       draft = { ...draft, pending: null };
       await tearOff();
       showIssued(body);

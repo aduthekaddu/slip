@@ -15,7 +15,9 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   forbidOnly: true,
-  timeout: 60_000,
+  // A case signs in through the test inbox, publishes several times, and may hold a lock
+  // while two requests collide, so it needs more than the default minute.
+  timeout: 180_000,
   expect: { timeout: 10_000 },
   reporter: [['json', { outputFile: reportFile }]],
   outputDir,

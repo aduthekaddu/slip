@@ -32,10 +32,22 @@ export function readSlugField(raw: string): SlugField {
   return { ok: true, slug };
 }
 
-// The JSON body of POST /api/publish for a new share. `slug` is the raw field text.
+// The JSON body of POST /api/publish. `slug` is the raw field text. An edit names the
+// share it changes and the version its text is based on.
 export type CreatePayload = { kind: 'create'; source: string; slug: string; visibility: Visibility };
-export type PublishPayload = CreatePayload;
+export type EditPayload = { kind: 'edit'; shareId: string; base: number; source: string };
+export type PublishPayload = CreatePayload | EditPayload;
 export type PublishRequestBody = PublishPayload & { requestId: string };
+
+export function samePayload(a: PublishPayload, b: PublishPayload): boolean {
+  if (a.kind === 'create' && b.kind === 'create') {
+    return a.source === b.source && a.slug === b.slug && a.visibility === b.visibility;
+  }
+  if (a.kind === 'edit' && b.kind === 'edit') {
+    return a.source === b.source && a.shareId === b.shareId && a.base === b.base;
+  }
+  return false;
+}
 
 // The JSON body of a successful publish.
 export type PublishedShare = {
@@ -50,4 +62,9 @@ export type PublishedShare = {
 // The JSON body of a failed publish.
 export type PublishFailure =
   | { code: 'invalid'; fields: { source?: NoteProblem; slug?: SlugProblem } }
-  | { code: 'unauthenticated' };
+  | { code: 'unauthenticated' }
+  | { code: 'not_found' }
+  | { code: 'slug_taken' }
+  | { code: 'conflict'; current: number }
+  | { code: 'request_reused' }
+  | { code: 'rate_limited' };

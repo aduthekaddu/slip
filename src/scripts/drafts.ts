@@ -1,5 +1,5 @@
 // Drafts live in IndexedDB: database `slip`, store `drafts`, one record per draft slot.
-import type { PublishPayload, Visibility } from '../lib/rules.ts';
+import type { CreatePayload, PublishPayload, Visibility } from '../lib/rules.ts';
 
 export type DraftKey = 'new' | `share:${string}`;
 
@@ -98,7 +98,7 @@ export async function saveDraft(draft: Draft): Promise<void> {
 
 // After the first publish the text belongs to the share's slot. The 'new' slot is cleared
 // only when it still holds exactly what was published, in the same transaction.
-export async function settleFirstPublish(published: PublishPayload, shareId: string, version: number): Promise<void> {
+export async function settleFirstPublish(published: CreatePayload, shareId: string, version: number): Promise<void> {
   const db = await open();
   const transaction = db.transaction(store, 'readwrite');
   const done = committed(transaction);

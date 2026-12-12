@@ -116,6 +116,9 @@ const credentialKeys = [
 ];
 // Shorter values would match ordinary text and make the scan meaningless.
 const minSecretLength = 8;
+// A low publish limit, so a case can reach it in a few publishes. The tests read both.
+const publishLimit = 5;
+const publishWindowSeconds = 600;
 
 const state = {
   slice: '',
@@ -134,6 +137,7 @@ const state = {
   children: new Set<ChildProcess>(),
   app: null as ChildProcess | null,
   stack: null as Stack | null,
+  secret: '',
   stackUsed: false,
   playwrightRan: false,
   interrupted: null as NodeJS.Signals | null,
@@ -462,6 +466,7 @@ async function startStack(origin: string): Promise<string> {
 async function startApp(origin: string, port: number, stack: Stack): Promise<string> {
   const secret = randomBytes(32).toString('base64url');
   state.credentials.push({ category: 'credential', value: secret });
+  state.secret = secret;
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
@@ -473,8 +478,8 @@ async function startApp(origin: string, port: number, stack: Stack): Promise<str
     SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     DATABASE_URL: stack.dbUrl,
     SLIP_SECRET: secret,
-    SLIP_PUBLISH_LIMIT: '5',
-    SLIP_PUBLISH_WINDOW_SECONDS: '600',
+    SLIP_PUBLISH_LIMIT: String(publishLimit),
+    SLIP_PUBLISH_WINDOW_SECONDS: String(publishWindowSeconds),
   };
   if (state.finishing) throw new Error('the run is stopping');
   const log = openSync(join(state.runDir, 'app.log'), 'a');
@@ -568,6 +573,8 @@ async function runCases(origin: string, stack: Stack): Promise<void> {
         SLIP_SENSITIVE_FILE: sensitiveFile,
         MAILPIT_URL: stack.mailpitUrl,
         DATABASE_URL: stack.dbUrl,
+        SLIP_SECRET: state.secret,
+        SLIP_PUBLISH_LIMIT: String(publishLimit),
       },
     },
   );

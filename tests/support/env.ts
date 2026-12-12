@@ -10,4 +10,8 @@ export const runner = Object.freeze({
   mailpitUrl: read('MAILPIT_URL'),
   databaseUrl: read('DATABASE_URL'),
   sensitiveFile: read('SLIP_SENSITIVE_FILE'),
+  // The app's key, so a test can work out the slug the server will generate for a request.
+  slipSecret: read('SLIP_SECRET'),
+  // The publish limit the runner starts the app with.
+  publishLimit: Number(read('SLIP_PUBLISH_LIMIT')),
 });
