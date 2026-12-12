@@ -119,3 +119,30 @@ test('early typing during recovery keeps both texts and the chosen focus', async
   expect(await noteBox(other).inputValue() === saved + early, 'combined text is durable').toBe(true);
   observe('Typing before recovery, selection offset, focus and combined draft after refresh all matched');
 });
+
+test('continuous typing makes progress before the first pause', async ({ page, context }) => {
+  expectation('A second tab can recover recent text even when the writer has not paused between keystrokes.');
+  await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') });
+  await openComposer(page);
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'));
+  const sentence = 'The ferry turned back just as the wind changed.';
+  recordSensitive('note', sentence);
+  for (const letter of sentence) {
+    await page.keyboard.type(letter);
+    await page.clock.fastForward(100);
+  }
+
+  // The first tab's clock stays paused, so opening another tab cannot run
+  // its trailing debounce. Only a real intermediate save will be visible.
+  const reader = await context.newPage();
+  await openComposer(reader);
+  const checkpoint = await noteBox(reader).inputValue();
+  observe(`Recovered ${checkpoint.length} of ${sentence.length} characters during uninterrupted typing`);
+  expect(checkpoint.length, 'recover more than half the note without an idle pause').toBeGreaterThan(sentence.length / 2);
+  expect(sentence.startsWith(checkpoint)).toBe(true);
+  await page.clock.fastForward(500);
+  await waitForSaved(page);
+  await reader.reload();
+  await waitForSaved(reader);
+  expect(await noteBox(reader).inputValue() === sentence, 'the last save includes the final keystroke').toBe(true);
+});
