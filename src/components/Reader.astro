@@ -9,17 +9,20 @@ interface Props {
 
 const { note, editPath } = Astro.props;
 const published = note.publishedAt.toISOString();
+// The server doesn't know the reader's time zone. Start with UTC, and the script below
+// rewrites the date in the reader's own zone before most readers notice.
 const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(note.publishedAt);
 ---
 
-<article>
+<article class="reader">
   <div class="tools">
-    {editPath && <a href={editPath}>Edit</a>}
-    <CopyButton id="copy-note" hidden />
+    {editPath && <a class="quiet" href={editPath}>Edit</a>}
+    <CopyButton id="copy-note" pending />
   </div>
   <div class="note" id="reader-note">{note.source}</div>
   <p class="metadata">Version {note.version} · <time datetime={published}>{shown}</time></p>
-  <p id="announce" role="status"></p>
+  <p class="colophon">Slip is a quiet place to write a note and share it with a link. <a href="/">Write your own note</a></p>
+  <p id="announce" class="vh" role="status"></p>
 </article>
 
 <script>
@@ -29,8 +32,15 @@ const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UT
   const button = element('copy-note', HTMLButtonElement);
   const text = element('reader-note', HTMLElement);
   const announcer = element('announce', HTMLElement);
-  button.hidden = false;
+  delete button.dataset.pending;
   button.addEventListener('click', () =>
     copyText(text.textContent ?? '', button, (message) => (announcer.textContent = message)),
   );
+
+  const time = document.querySelector('time[datetime]');
+  const when = time ? new Date(time.getAttribute('datetime') ?? '') : null;
+  if (time && when && !Number.isNaN(when.getTime())) {
+    time.textContent = new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(when);
+    time.setAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(when));
+  }
 </script>
