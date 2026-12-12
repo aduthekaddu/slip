@@ -4,8 +4,10 @@ import {
   accessRadio,
   chooseAccess,
   copyTextButton,
+  enterSlug,
   noteBox,
   openComposer,
+  openLinkSettings,
   publishButton,
   slugBox,
   statusLine,
@@ -41,12 +43,13 @@ test('draft-recovery', async ({ page, browser }) => {
   await expect(noteBox(page), 'the editor imports the starter draft').toHaveValue(seeded);
   observe('Editor imported the starter-format draft: true');
 
-  await slugBox(page).fill(slug);
+  await enterSlug(page, slug);
   await chooseAccess(page, 'public');
   await waitForSaved(page);
 
   await page.reload();
   await expect(noteBox(page), 'the text survives refresh').toHaveValue(seeded);
+  await openLinkSettings(page);
   await expect(slugBox(page), 'the slug survives refresh').toHaveValue(slug);
   await expect(accessRadio(page, 'public'), 'the access setting survives refresh').toBeChecked();
   observe('Text, slug, and access setting survived refresh: true');
@@ -68,6 +71,7 @@ test('draft-recovery', async ({ page, browser }) => {
     'true',
   );
   await expect(noteBox(page), 'the text survives sign-in').toHaveValue(seeded);
+  await openLinkSettings(page);
   await expect(slugBox(page), 'the slug survives sign-in').toHaveValue(slug);
   await expect(accessRadio(page, 'public'), 'the access setting survives sign-in').toBeChecked();
   observe('Text, slug, and access setting survived email sign-in: true');

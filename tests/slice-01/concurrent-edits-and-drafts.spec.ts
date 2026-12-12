@@ -2,12 +2,12 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import {
   alertLine,
+  enterSlug,
   failureCode,
   isPublished,
   noteBox,
   openComposer,
   publishAndWait,
-  slugBox,
   waitForSaved,
 } from '../support/composer.ts';
 import { sharesOf, versionCount } from '../support/db.ts';
@@ -38,7 +38,7 @@ test('concurrent-edits-and-drafts', async ({ browser, baseURL }) => {
     const slug = `edits-${randomBytes(4).toString('hex')}`;
     await openComposer(owner.page);
     await noteBox(owner.page).fill(marked('First version'));
-    await slugBox(owner.page).fill(slug);
+    await enterSlug(owner.page, slug);
     const first = await publishAndWait(owner.page);
     expect(first.status, 'the first version publishes').toBe(200);
     if (!isPublished(first.body)) throw new Error('The first publish carried no share.');
@@ -102,7 +102,7 @@ test('concurrent-edits-and-drafts', async ({ browser, baseURL }) => {
 
     await openComposer(page);
     await noteBox(page).fill(published);
-    await slugBox(page).fill(draftSlug);
+    await enterSlug(page, draftSlug);
     const waiting = publishAndWait(page);
     await expect.poll(async () => (await sharesOf(writer.email)).length, { timeout: 20_000 }).toBe(1);
     observe('The server committed the publish while its reply was held: true');

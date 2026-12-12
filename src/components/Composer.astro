@@ -20,36 +20,48 @@ const initialText = edit ? '\n' + edit.source : '';
     <label class="vh" for="note">Your note</label>
     <p class="error" id="note-error" role="alert"></p>
     <textarea class="note" id="note" name="note" rows="5" autocomplete="off" placeholder="Write a note…"
-      aria-describedby="note-error" readonly>{initialText}</textarea>
+      aria-describedby="note-error" readonly={!!edit}>{initialText}</textarea>
   </div>
 
   <div class="controls">
-    <p id="status" role="status" data-tone="busy">Opening your draft…</p>
     <div class="settings">
-      <fieldset id="access" disabled={!!edit}>
-        <legend class="vh">Who can open it</legend>
-        <label>
-          <input type="radio" name="visibility" value="link" checked={edit?.visibility !== 'public'} aria-describedby="access-desc" />
-          Link-only
-        </label>
-        <label>
-          <input type="radio" name="visibility" value="public" checked={edit?.visibility === 'public'} aria-describedby="access-desc" />
-          Public
-        </label>
-        <p class="vh" id="access-desc"></p>
-      </fieldset>
-      <div class="slug">
-        <label for="slug" class="vh">Short URL</label>
-        <div class="url-field">
-          <span aria-hidden="true">/share/</span>
-          <input id="slug" name="slug" value={edit?.slug} type="text" inputmode="url" placeholder="Short URL (optional)"
-            autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="access-desc slug-hint" readonly={!!edit} />
+      <button type="button" id="settings-toggle" aria-expanded="false" aria-controls="link-settings"
+        title="Choose access and a short URL" disabled>
+        Link settings <span aria-hidden="true">·</span>
+        <span id="access-label">{edit?.visibility === 'public' ? 'Public' : 'Link-only'}</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
+        </svg>
+      </button>
+      <div id="link-settings" hidden>
+        <fieldset id="access" disabled={!!edit}>
+          <legend class="vh">Who can open it</legend>
+          <label>
+            <input type="radio" name="visibility" value="link" checked={edit?.visibility !== 'public'} aria-describedby="access-desc" />
+            Link-only
+          </label>
+          <label>
+            <input type="radio" name="visibility" value="public" checked={edit?.visibility === 'public'} aria-describedby="access-desc" />
+            Public
+          </label>
+          <p id="access-desc"></p>
+        </fieldset>
+        <div class="slug">
+          <label for="slug" class="vh">Short URL</label>
+          <div class="url-field">
+            <span aria-hidden="true">/share/</span>
+            <input id="slug" name="slug" value={edit?.slug} type="text" inputmode="url" placeholder="Short URL (optional)"
+              autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="access-desc slug-hint" readonly={!!edit} />
+          </div>
+          <p id="slug-hint" role="alert"></p>
         </div>
-        <p id="slug-hint" role="alert"></p>
       </div>
     </div>
+    <p id="status" role="status" data-tone="busy">Opening your draft…</p>
     <div id="publish-cell">
-      <button type="submit" class="primary" id="publish" aria-keyshortcuts="Control+Enter Meta+Enter">Publish</button>
+      <button type="submit" class="primary" id="publish" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>
+        Publish<kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>
+      </button>
     </div>
     <div id="signin-panel" class="panel" hidden>
       <label for="email">Sign in to publish</label>

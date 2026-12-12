@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { openLinkSettings } from '../support/composer.ts';
 import { withDatabase } from '../support/db.ts';
 import { signInLink, uniqueEmail } from '../support/inbox.ts';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
@@ -58,6 +59,7 @@ test('publish-link-only', async ({ page, browser, baseURL }) => {
   await expect(publish, 'the editor offers a Publish button').toBeVisible();
   observe('Publish button present: true');
 
+  await openLinkSettings(page);
   const access = page.getByRole('group', { name: 'Who can open it', exact: true });
   await expect(access.getByRole('radio', { name: 'Link-only', exact: true }), 'Link-only is the default').toBeChecked();
   observe('Link-only checked by default: true');

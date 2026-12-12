@@ -14,6 +14,9 @@ const note = element('note', HTMLTextAreaElement);
 const status = element('status', HTMLElement);
 const noteError = element('note-error', HTMLElement);
 const copyButton = element('copy-text', HTMLButtonElement);
+const settingsToggle = element('settings-toggle', HTMLButtonElement);
+const settings = element('link-settings', HTMLElement);
+const accessLabel = element('access-label', HTMLElement);
 const accessDesc = element('access-desc', HTMLElement);
 const radios = form.querySelectorAll<HTMLInputElement>('input[name="visibility"]');
 const slug = element('slug', HTMLInputElement);
@@ -48,14 +51,29 @@ const slugMessages = {
 let draft = newDraft('', '', 'link');
 let ready = false;
 let saveTimer: number | undefined;
+let checkpointTimer: number | undefined;
 let saving: Promise<void> = Promise.resolve();
 let revision = 0;
 let publishing = false;
 
 function showStatus(text: string, tone: 'busy' | 'ok' | 'error'): void {
+  if (status.dataset.tone === tone && status.textContent === text) return;
   status.textContent = text;
   status.dataset.tone = tone;
 }
+
+function showSettings(open: boolean): void {
+  settings.hidden = !open;
+  settingsToggle.setAttribute('aria-expanded', String(open));
+}
+
+settingsToggle.addEventListener('click', () => showSettings(settings.hidden));
+settings.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || event.isComposing) return;
+  event.preventDefault();
+  showSettings(false);
+  settingsToggle.focus();
+});
 
 function visibility(): Visibility {
   return form.querySelector('input[value="public"]:checked') ? 'public' : 'link';
@@ -63,6 +81,7 @@ function visibility(): Visibility {
 
 function setVisibility(value: Visibility): void {
   for (const radio of radios) radio.checked = radio.value === value;
+  accessLabel.textContent = value === 'public' ? 'Public' : 'Link-only';
   accessDesc.textContent = value === 'public'
     ? 'Anyone with the short URL can read this note.'
     : 'Only the separate random link lets others read this note.';
@@ -75,17 +94,21 @@ function payload(): PublishPayload {
 
 // Mark even immediate saves busy synchronously. An older completion must never
 // report "Saved" while a newer change is debouncing or waiting for IndexedDB.
-function save(): Promise<void> {
-  window.clearTimeout(saveTimer);
-  saveTimer = undefined;
+function save(checkpoint = false): Promise<void> {
+  window.clearTimeout(checkpointTimer);
+  checkpointTimer = undefined;
+  if (!checkpoint) {
+    window.clearTimeout(saveTimer);
+    saveTimer = undefined;
+  }
   if (!ready) return saving;
   const writing = ++revision;
-  showStatus('Saving…', 'busy');
+  if (status.dataset.tone !== 'error') showStatus('Saving…', 'busy');
   draft = { ...draft, source: note.value, slug: slug.value, visibility: visibility(), savedAt: Date.now() };
   const snapshot = draft;
   saving = saving.catch(() => {}).then(() => saveDraft(snapshot)).then(
     () => {
-      if (writing === revision) showStatus('Saved on this device', 'ok');
+      if (!checkpoint && writing === revision) showStatus('Saved on this device', 'ok');
     },
     (error: unknown) => {
       if (writing === revision) showStatus('Couldn’t save on this device. Copy your text before you leave.', 'error');
@@ -99,11 +122,15 @@ function scheduleSave(): void {
   if (!ready) return;
   revision++;
   window.clearTimeout(saveTimer);
-  showStatus('Saving…', 'busy');
+  if (status.dataset.tone !== 'error') showStatus('Saving…', 'busy');
+  // Don't postpone persistence indefinitely while someone types. Only the
+  // trailing save announces success, so a long paragraph gets one announcement.
+  checkpointTimer ??= window.setTimeout(() => void save(true).catch(() => {}), 1500);
   saveTimer = window.setTimeout(() => void save().catch(() => {}), 250);
 }
 
 function setSlugError(problem: SlugProblem | 'slug_taken' | null): void {
+  if (problem) showSettings(true);
   slugHint.textContent = problem ? slugMessages[problem] : '';
   slugHint.dataset.tone = problem ? 'error' : '';
   slug.setAttribute('aria-invalid', String(!!problem));
@@ -128,6 +155,7 @@ function showStep(step: 'publish' | 'signin' | 'sent'): void {
 
 function askToSignIn(): void {
   form.dataset.signedIn = 'false';
+  showSettings(false);
   showStep('signin');
   email.focus();
 }
@@ -272,8 +300,10 @@ document.addEventListener('keydown', (event) => {
 });
 
 note.addEventListener('input', () => {
-  noteError.textContent = '';
-  note.removeAttribute('aria-invalid');
+  if (note.hasAttribute('aria-invalid')) {
+    noteError.textContent = '';
+    note.removeAttribute('aria-invalid');
+  }
   scheduleSave();
 });
 slug.addEventListener('input', () => {
@@ -309,22 +339,46 @@ if (new URLSearchParams(location.search).get('signin') === 'failed') {
 if (shareId) {
   draft = { ...newDraft(note.value, slug.value, visibility()), key: `share:${shareId}`, base: Number(form.dataset.base) };
 }
+if (/Macintosh/.test(navigator.userAgent)) element('shortcut', HTMLElement).textContent = '⌘ ↵';
+
+// Let a desktop writer start immediately. Don't refocus after asynchronous
+// recovery: a tap or Tab may already have put the user somewhere else.
+if (document.activeElement === document.body && matchMedia('(pointer: fine)').matches) {
+  note.focus({ preventScroll: true });
+}
+
 try {
   const stored = shareId ? await loadEditDraft(shareId) : await loadNewDraft();
   if (stored) draft = stored;
   if (shareId && draft.base !== Number(form.dataset.base) && !draft.pending) {
     showFailure({ code: 'conflict', current: Number(form.dataset.base) });
   }
-  note.value = draft.source;
+  // New notes accept input while IndexedDB opens. Treat those first keystrokes
+  // as a continuation, preserving the user's selection and its direction.
+  // Existing shares start read-only until the local base version is known.
+  const typed = !shareId && note.value.length > 0;
+  if (typed && stored) {
+    const { selectionStart, selectionEnd, selectionDirection } = note;
+    const offset = stored.source.length;
+    note.setRangeText(stored.source, 0, 0);
+    note.setSelectionRange(offset + selectionStart, offset + selectionEnd, selectionDirection);
+  } else if (!typed && note.value !== draft.source) {
+    note.value = draft.source;
+  }
+  if (document.activeElement === note && note.selectionEnd === note.value.length) {
+    note.scrollTop = note.scrollHeight;
+  }
   slug.value = draft.slug;
   setVisibility(draft.visibility);
   if (draft.validated) validate(false);
-  showStatus(stored ? 'Saved on this device' : '', 'ok');
+  ready = true;
+  if (typed) void save().catch(() => {});
+  else showStatus(stored ? 'Saved on this device' : '', 'ok');
 } catch {
+  // Never overwrite a draft that failed to load.
   showStatus('Couldn’t open drafts on this device. Copy your text before you leave.', 'error');
-}
-ready = true;
-note.readOnly = false;
-if (document.activeElement === document.body && matchMedia('(pointer: fine)').matches) {
-  note.focus({ preventScroll: true });
+} finally {
+  note.readOnly = false;
+  settingsToggle.disabled = !ready;
+  publishButton.disabled = !ready;
 }

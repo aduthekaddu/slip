@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import {
   apiPublish,
+  enterSlug,
   failureCode,
   isPublished,
   noteBox,
@@ -125,7 +126,7 @@ test('validation', async ({ browser, baseURL }) => {
     for (const [value, what] of bad) {
       await openComposer(slugPage);
       await noteBox(slugPage).fill(body);
-      await slugBox(slugPage).fill(value);
+      await enterSlug(slugPage, value);
       await publishButton(slugPage).click();
       await expect(slugHint(slugPage), `a slug with ${what} gives a field error`).toHaveAttribute(
         'data-tone',
@@ -154,7 +155,7 @@ test('validation', async ({ browser, baseURL }) => {
     for (const [value, what] of good) {
       await openComposer(slugPage);
       await noteBox(slugPage).fill(body);
-      await slugBox(slugPage).fill(value);
+      await enterSlug(slugPage, value);
       const reply = await publishAndWait(slugPage);
       observe(`A slug of ${what} published with status ${reply.status}`);
       expect(reply.status, `a slug of ${what} publishes`).toBe(200);

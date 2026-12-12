@@ -14,7 +14,7 @@
 [hidden], p:empty { display: none !important; }
 body, p, h1 { margin: 0; }
 body { padding: 0 var(--edge); }
-main { width: min(100%, 47rem); margin: 0 auto; padding-top: 1rem; }
+main { width: min(100%, 44rem); margin: 0 auto; padding-top: 1rem; }
 a, button, summary { color: var(--muted); cursor: pointer; text-decoration: none; }
 button, input, textarea { font: inherit; color: inherit; border: 0; padding: 0; background: transparent; }
 button, summary, .row a, .tools a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -48,41 +48,55 @@ button, summary { color: var(--muted); }
 }
 
 #ticket { display: flex; flex-direction: column; min-height: calc(100dvh - 5.25rem); }
-.writing { display: grid; grid-template-rows: auto 1fr; flex: 1; }
+.writing { display: grid; grid-template-rows: auto 1fr; flex: 1; min-width: 0; }
 .note {
   display: block;
   width: 100%;
-  font: 1.38rem/1.47 var(--serif);
+  font: 1.34rem/1.46 var(--serif);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 4;
 }
-textarea.note { grid-area: 2 / 1; min-height: 8lh; resize: none; }
-textarea.note:focus-visible { outline: 2px solid transparent; }
-.writing:has(textarea:focus-visible)::after {
-  content: "";
+textarea.note {
   grid-area: 2 / 1;
-  width: 2px;
-  height: 1.6rem;
-  margin: .2rem 0 0 -.75rem;
-  background: var(--muted);
+  min-height: 6lh;
+  resize: none;
+  caret-color: var(--accent);
+  scroll-padding-block: 1lh;
 }
+textarea.note:focus-visible { outline: 2px solid transparent; }
+textarea.note::selection { color: var(--ink); background: #d9ebe2; }
 textarea::placeholder, input::placeholder { color: var(--muted); opacity: 1; }
 
 .controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: .3rem 1rem;
-  padding: 1rem 0 max(1.5rem, env(safe-area-inset-bottom));
+  align-items: center;
+  column-gap: 1rem;
+  padding: .6rem 0 max(1.25rem, env(safe-area-inset-bottom));
   color: var(--muted);
 }
-.controls > :not(.settings, #publish-cell) { grid-column: 1 / -1; }
+.controls > :not(#status, #publish-cell), #status[data-tone="error"] { grid-column: 1 / -1; }
 #status, .metadata { font-size: .875rem; }
-#status { min-height: 1.4rem; }
+#status { grid-column: 1; }
+#publish-cell { grid-column: 2; }
+#shortcut { color: var(--muted); font: normal .83rem system-ui, sans-serif; margin-left: .65rem; }
+@media (pointer: coarse), (max-width: 36rem) { #shortcut { display: none; } }
 .metadata { margin-top: 2rem; color: var(--muted); }
 .settings { min-width: 0; }
-fieldset { min-width: 0; display: flex; flex-wrap: wrap; gap: 1.3rem; margin: 0; padding: 0; border: 0; }
+#settings-toggle { display: flex; gap: .45rem; margin-left: auto; font-size: .93rem; }
+#settings-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+#access-label { color: var(--ink); }
+#link-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+  gap: .65rem 1.5rem;
+  padding: .5rem 0 1rem;
+  border-block: 1px solid var(--line);
+  margin-bottom: .5rem;
+}
+#access-desc { flex-basis: 100%; font-size: .9rem; }
+fieldset { min-width: 0; display: flex; flex-wrap: wrap; column-gap: 1.3rem; margin: 0; padding: 0; border: 0; }
 fieldset label { display: inline-flex; align-items: center; gap: .45rem; min-height: 44px; cursor: pointer; }
 fieldset label:has(input:checked) { color: var(--ink); }
 fieldset input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); cursor: inherit; }
@@ -103,7 +117,7 @@ input:not([type="radio"]) {
 .primary, .row a, #copy-link, .missing a { color: var(--accent); font-weight: 550; }
 .primary { font-size: 1.1rem; }
 .primary[aria-busy], button:disabled { cursor: progress; color: var(--muted); }
-.panel { border-top: 1px solid var(--line); padding-top: 1rem; overflow-wrap: anywhere; }
+.panel { border-top: 1px solid var(--line); margin-top: .5rem; padding-top: 1rem; overflow-wrap: anywhere; }
 .panel label { color: var(--ink); font-size: 1.1rem; }
 .row { margin-top: .5rem; }
 .row > :not(input) { flex: none; }
@@ -113,8 +127,10 @@ input:not([type="radio"]) {
 .missing h1 { font: 1.65rem var(--serif); }
 
 @media (max-width: 36rem) {
-  .note { font-size: 1.25rem; }
-  .tools, .masthead, fieldset, .row { gap: 1rem; }
+  :root { --edge: 1.55rem; }
+  .note { font-size: 1.28rem; }
+  .tools, .masthead, .row { gap: 1rem; }
+  #link-settings { grid-template-columns: minmax(0, 1fr); }
   .controls { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
   .row { flex-wrap: wrap; gap: .25rem 1.5rem; }
   .row input { flex-basis: 100%; }

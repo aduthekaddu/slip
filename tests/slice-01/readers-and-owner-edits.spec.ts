@@ -3,12 +3,12 @@ import { expect, test } from '@playwright/test';
 import {
   apiPublish,
   chooseAccess,
+  enterSlug,
   failureCode,
   isPublished,
   noteBox,
   openComposer,
   publishAndWait,
-  slugBox,
 } from '../support/composer.ts';
 import { sharesOf, versionCount } from '../support/db.ts';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
@@ -50,7 +50,7 @@ test('readers-and-owner-edits', async ({ browser, baseURL }) => {
 
     await openComposer(page);
     await noteBox(page).fill(publicNote);
-    await slugBox(page).fill(publicSlug);
+    await enterSlug(page, publicSlug);
     await chooseAccess(page, 'public');
     const publicReply = await publishAndWait(page);
     expect(publicReply.status, 'the public note publishes').toBe(200);
@@ -59,7 +59,7 @@ test('readers-and-owner-edits', async ({ browser, baseURL }) => {
 
     await openComposer(page);
     await noteBox(page).fill(linkNote);
-    await slugBox(page).fill(linkSlug);
+    await enterSlug(page, linkSlug);
     const linkReply = await publishAndWait(page);
     expect(linkReply.status, 'the link-only note publishes').toBe(200);
     if (!isPublished(linkReply.body)) throw new Error('The link-only publish reply carried no share.');

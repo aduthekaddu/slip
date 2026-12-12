@@ -4,13 +4,13 @@ import type { PublishedShare } from '../../src/lib/rules.ts';
 import {
   alertLine,
   apiPublish,
+  enterSlug,
   failureCode,
   isPublished,
   noteBox,
   openComposer,
   publishAndWait,
   publishButton,
-  slugBox,
 } from '../support/composer.ts';
 import { sharesOf, versionCount } from '../support/db.ts';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
@@ -65,7 +65,7 @@ test('lost-response-and-double-submit', async ({ browser, baseURL }) => {
     const captureCreate = await dropNextReply(page);
     await openComposer(page);
     await noteBox(page).fill(note);
-    await slugBox(page).fill(slug);
+    await enterSlug(page, slug);
     await publishButton(page).click();
     await expect(alertLine(page), 'the editor reports the unreachable server').not.toBeEmpty();
     await page.unroute('**/api/publish');
@@ -170,7 +170,7 @@ test('lost-response-and-double-submit', async ({ browser, baseURL }) => {
     const doubleSlug = `double-${randomBytes(4).toString('hex')}`;
     await openComposer(page);
     await noteBox(page).fill(marked('Double submit'));
-    await slugBox(page).fill(doubleSlug);
+    await enterSlug(page, doubleSlug);
     let sent = 0;
     page.on('request', (request) => {
       if (new URL(request.url()).pathname === '/api/publish') sent += 1;

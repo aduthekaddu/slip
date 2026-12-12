@@ -2,9 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import {
   alertLine,
+  enterSlug,
   failureCode,
   noteBox,
   openComposer,
+  openLinkSettings,
   publishAndWait,
   slugBox,
   waitForSaved,
@@ -36,7 +38,7 @@ test('publish-rate-limit', async ({ browser }) => {
     for (let number = 1; number <= limit; number += 1) {
       await openComposer(page);
       await noteBox(page).fill(marked(`Note ${number}`));
-      await slugBox(page).fill(`limit-${run}-${number}`);
+      await enterSlug(page, `limit-${run}-${number}`);
       const reply = await publishAndWait(page);
       expect(reply.status, `publish ${number} of ${limit} is accepted`).toBe(200);
     }
@@ -48,7 +50,7 @@ test('publish-rate-limit', async ({ browser }) => {
     const overflow = marked('One publish too many');
     await openComposer(page);
     await noteBox(page).fill(overflow);
-    await slugBox(page).fill(overflowSlug);
+    await enterSlug(page, overflowSlug);
     const refused = await publishAndWait(page);
     observe(`The publish past the limit answered ${refused.status} with code ${failureCode(refused.body)}`);
     expect(refused.status, 'the publish past the limit is refused').toBe(429);
@@ -59,6 +61,7 @@ test('publish-rate-limit', async ({ browser }) => {
     await waitForSaved(page);
     await page.reload();
     await expect(noteBox(page), 'the refused draft survives a refresh').toHaveValue(overflow);
+    await openLinkSettings(page);
     await expect(slugBox(page), 'the refused slug survives a refresh').toHaveValue(overflowSlug);
     observe('The refused publish left its draft in the editor, through a refresh: true');
 

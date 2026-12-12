@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { slugCandidate, slugKey } from '../../src/lib/server/crypto.ts';
 import {
+  enterSlug,
   failureCode,
   isPublished,
   noteBox,
@@ -60,7 +61,7 @@ test('slug-claims', async ({ browser, baseURL }) => {
     ] as const) {
       await openComposer(page);
       await noteBox(page).fill(text);
-      await slugBox(page).fill(contested);
+      await enterSlug(page, contested);
     }
 
     const replies = await underLock('lock table slip.shares in exclusive mode', 2, () => [
@@ -116,7 +117,7 @@ test('slug-claims', async ({ browser, baseURL }) => {
 
     await openComposer(third.page);
     await noteBox(third.page).fill(marked('Generated slug'));
-    await slugBox(third.page).fill('');
+    await enterSlug(third.page, '');
     const generated = await publishAndWait(third.page);
     observe(`Publish with a blank slug and a taken first candidate returned ${generated.status}`);
     expect(generated.status, 'a taken generated slug retries').toBe(200);

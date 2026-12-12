@@ -13,6 +13,18 @@ export function slugBox(page: Page): Locator {
   return page.getByRole('textbox', { name: 'Short URL', exact: true });
 }
 
+export async function openLinkSettings(page: Page): Promise<void> {
+  const toggle = page.getByRole('button', { name: /link settings/i });
+  await expect(toggle).toBeEnabled();
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  await expect(slugBox(page)).toBeVisible();
+}
+
+export async function enterSlug(page: Page, value: string): Promise<void> {
+  await openLinkSettings(page);
+  await slugBox(page).fill(value);
+}
+
 export function publishButton(page: Page): Locator {
   return page.getByRole('button', { name: 'Publish', exact: true });
 }
