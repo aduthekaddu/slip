@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium
+      - name: Build and verify slice 01
+        id: suite
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: npm run verify:01
+
+      # Exclude log text, error messages and browser data even if the scan failed.
+      - name: Extract failure summary
+        if: failure() && steps.suite.outcome == 'failure'
+        run: |
+          jq '{
+            revision, outcome, exitCode, durationMs,
+            steps: [.steps[]? | {name, ok, durationMs}],
+            preflight: [.preflight[]? | {name, ok, durationMs}],
+            cases: [.cases[]? | {name, outcome, durationMs,
+              tests: [.tests[] | {title, outcome, location, durationMs}]}],
+            cleanup, scan
+          }' "$RUNNER_TEMP"/slip-verify-01-*/report.json > "$RUNNER_TEMP/summary.json"
+      - uses: actions/upload-artifact@v6
+        if: failure() && steps.suite.outcome == 'failure'
+        with:
+          name: slice-01-failure
+          path: ${{ runner.temp }}/summary.json
+          retention-days: 7
