@@ -90,13 +90,33 @@ export async function twoVersions(page:Page, visibility='link') {
   return {slug,first,latest,shareId,url,create,edit,restore,path:'/my-shares/'+slug+'?version=1'};
 }
 
+// A document replacement discards Chromium's response body. Retain the real
+// server response before letting navigation proceed, without changing the reply.
+export async function capture(page:Page,path:string) {
+  const pending = Promise.withResolvers<APIResponse>();
+  await page.route('**/api/'+path, async route => {
+    try {
+      const response = await route.fetch({ maxRedirects:0 });
+      pending.resolve(response);
+      await route.fulfill({response});
+    } catch (error) {
+      pending.reject(error);
+    }
+  }, {times:1});
+  return pending;
+}
+
 export async function change(page:Page, name:string) {
-  const pending = page.waitForResponse(r=>r.url().endsWith('/api/shares/access'));
+  const pending = await capture(page,'shares/access');
   await page.getByRole('button',{name,exact:true}).click();
-  const response=await pending;
+  const response=await pending.promise;
+  privacy(response);
   expect(response.status()).toBe(200);
   const body=await response.json();
   if(body.url) track(body.url);
   if(name!=='Confirm delete') await expect(page.locator('[data-revision]')).toHaveAttribute('data-revision',String(body.policyRevision));
+  if (body.url && ['Make link-only','Reopen','Replace link'].includes(name)) {
+    await expect.poll(async () => (await page.locator('#share-url').inputValue()) === body.url).toBe(true);
+  }
   return body;
 }

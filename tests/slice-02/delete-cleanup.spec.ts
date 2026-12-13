@@ -44,7 +44,7 @@ test('confirmation, interrupted cleanup and permanent slug reservation',async ({
     const child=cleanup();
     const done=once(child,'exit');
     try {
-      await expect.poll(async()=>Number((await tx`select count(*) n from pg_stat_activity where wait_event_type='Lock' and pid<>pg_backend_pid() and query ilike '%slip.versions%'`)[0]!.n),{timeout:15000}).toBeGreaterThan(0);
+      await expect.poll(async()=>withDatabase(async watcher=>Number((await watcher`select count(*) n from pg_stat_activity where wait_event_type='Lock' and query ilike '%slip.versions%'`)[0]!.n)),{timeout:15000}).toBeGreaterThan(0);
     } finally {
       child.kill('SIGTERM');
       await done;

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
 import { versionCount } from '../support/db.ts';
 import { expectation, observe } from '../support/report.ts';
-import { authenticate, post, track, twoVersions } from '../support/shares.ts';
+import { authenticate, capture, post, track, twoVersions } from '../support/shares.ts';
 import { signIn } from '../support/session.ts';
 import { underLock } from '../support/race.ts';
 import { runner } from '../support/env.ts';
@@ -29,9 +29,9 @@ test('lost restore reply, authentication and concurrent retries at quota',async 
   await authenticate(page,email,1);
   // The lost write already advanced latest. Wait for the explicit retry itself,
   // since seeing version 3 alone cannot distinguish sign-in from receipt replay.
-  const replay=page.waitForResponse(r=>r.url().endsWith('/api/publish'));
+  const replay=await capture(page,'publish');
   await page.getByRole('button',{name:/Retry restore/}).click();
-  const response=await replay;
+  const response=await replay.promise;
   expect(response.status()).toBe(200);
   const result=await response.json();
   expect(result.replayed && result.version===3 && result.url===url).toBe(true);
