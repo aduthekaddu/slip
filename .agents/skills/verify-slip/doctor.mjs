@@ -25,7 +25,7 @@ assert.deepEqual(
 const counts = {
   'screenshot-upload': 2,
   'stage-cleanup': 2,
-  'screenshot-draft': 2,
+  'screenshot-draft': 4,
   'screenshot-selection': 7,
   'delete-images': 2,
   'screenshot-versions': 2,

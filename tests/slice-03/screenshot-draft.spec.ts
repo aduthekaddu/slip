@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { noteBox, openComposer, waitForSaved, publishButton } from '../support/composer.ts';
+import { copyTextButton, holdDraftStore, releaseDraftStore, noteBox, openComposer, waitForSaved, publishButton } from '../support/composer.ts';
 import { expectation, observe } from '../support/report.ts';
-import { alt, pick } from '../support/screens.ts';
+import { alt, pick, publishImage } from '../support/screens.ts';
 import { authenticate, secret } from '../support/shares.ts';
 import { uniqueEmail } from '../support/inbox.ts';
 test('paste at selection, recover files and edit alt across reload and sign-in', async ({ context, page }) => {
@@ -85,3 +85,60 @@ test('failed file save keeps immediate text and a recoverable missing reference'
     'File quota failure reported, immediate text recovered, missing file visible, partial publish refused and editable after removal.',
   );
 });
+
+for (const stored of [false, true]) {
+  test('paste during recovery ' + (stored ? 'with a saved screenshot' : 'without a draft'), async ({ context, page }) => {
+    expectation('Keep early typing, selection and each pasted file through recovery, reload and Publish.');
+    await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+    await openComposer(page);
+    const prefix = stored ? secret() : '';
+    if (stored) {
+      await noteBox(page).fill(prefix);
+      await pick(page);
+      await waitForSaved(page);
+    }
+    const early = secret();
+    const editor = await context.newPage();
+    const box = noteBox(editor);
+    await holdDraftStore(page);
+    try {
+      await editor.goto('/');
+      await expect(box).toBeFocused();
+      await editor.keyboard.type(early);
+      await editor.evaluate(async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 60;
+        const png = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!)));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      });
+      await box.press('Control+v');
+      await expect(editor.locator('#attachments img')).toHaveJSProperty('naturalWidth', 60);
+      await editor.keyboard.type('!');
+      await editor.keyboard.press('Shift+ArrowLeft');
+      await editor.keyboard.press('Shift+Tab');
+      await expect(copyTextButton(editor)).toBeFocused();
+      await expect(publishButton(editor)).toBeDisabled();
+    } finally {
+      await releaseDraftStore(page);
+    }
+    await waitForSaved(editor);
+    await expect(copyTextButton(editor)).toBeFocused();
+    const widths = stored ? [40, 60] : [60];
+    await expect(alt(editor)).toHaveCount(widths.length);
+    const source = secret(await box.inputValue());
+    expect(await box.evaluate((e: HTMLTextAreaElement) => e.value.slice(e.selectionStart, e.selectionEnd) === '!')).toBe(true);
+    await openComposer(editor);
+    expect((await box.inputValue()) === source).toBe(true);
+    await expect(alt(editor)).toHaveCount(widths.length);
+    await publishButton(editor).click();
+    await authenticate(editor, uniqueEmail('startup'));
+    const share = await publishImage(editor);
+    await editor.goto(share.url);
+    const reader = editor.locator('#reader-note');
+    expect((await reader.textContent())?.trim() === prefix + early + '!').toBe(true);
+    const images = reader.locator('img');
+    await expect(images).toHaveCount(widths.length);
+    for (const [i, width] of widths.entries()) await expect(images.nth(i)).toHaveJSProperty('naturalWidth', width);
+    observe('Early paste survived reload and sign-in. Reader text and image widths matched in source order.');
+  });
+}
