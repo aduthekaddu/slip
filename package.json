@@ -11,7 +11,8 @@
     "check": "astro check",
     "build": "astro build",
     "start": "node --env-file-if-exists=.env dist/server/entry.mjs",
-    "verify:01": "node scripts/verify.ts --slice 01"
+    "verify:01": "node scripts/verify.ts --slice 01",
+    "verify:02": "node scripts/verify.ts --slice 02"
   },
   "dependencies": {
     "@astrojs/node": "11.2.0",
