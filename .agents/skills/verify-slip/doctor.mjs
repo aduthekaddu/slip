@@ -26,6 +26,7 @@ const counts = {
   'screenshot-upload': 2,
   'stage-cleanup': 2,
   'screenshot-draft': 2,
+  'screenshot-selection': 3,
   'delete-images': 2,
   'screenshot-versions': 2,
   'publish-recovery': 6,
