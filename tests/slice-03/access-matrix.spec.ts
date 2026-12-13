@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import { expectation, observe } from '../support/report.ts';
 import { attach, publishImage } from '../support/screens.ts';
 import { signIn } from '../support/session.ts';

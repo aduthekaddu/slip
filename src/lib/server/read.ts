@@ -1,3 +1,4 @@
+import type { DisplayImage } from '../images.ts';
 import { cookieFor } from './passwords.ts';
 import type { AstroCookies, APIRoute, Params } from 'astro';
 import type { Format, Visibility } from '../rules.ts';
@@ -5,7 +6,13 @@ import { tokenDigest } from './crypto.ts';
 import type { Viewer } from './auth.ts';
 import { db } from './db.ts';
 
-export type SharedNote = { format: Format; source: string; version: number; publishedAt: Date };
+export type SharedNote = {
+  images: DisplayImage[];
+  format: Format;
+  source: string;
+  version: number;
+  publishedAt: Date;
+};
 export type ShortNote = SharedNote & { id: string; slug: string; visibility: Visibility; owner: boolean };
 
 type Address = { slug: string } | { token: string };
@@ -16,6 +23,14 @@ export function address(params: Params): Address {
 
 export function versionNumber(value: string): number | null {
   return /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 2147483647 ? Number(value) : null;
+}
+
+// Keep version membership in the same database snapshot as authorization.
+export function imageList() {
+  return db()`coalesce((select json_agg(json_build_object(
+    'slot',r.slot,'position',r.position,'ending',r.ending,'alt',r.alt,'imageId',i.id,'width',i.width,'height',i.height
+   ) order by r.position) from slip.version_images r join slip.screenshots i on i.id=r.image_id and i.share_id=r.share_id
+     where r.share_id=v.share_id and r.version=v.number),'[]'::json) as images`;
 }
 
 // A pin selects content. Both paths still check the current policy in this statement.
@@ -43,7 +58,7 @@ export async function readVersion(
           where i.share_id=s.id and i.account_id=${viewer?.id ?? null} and i.email=${viewer?.email ?? null})))`
       : sql`s.visibility='link' and l.token_digest=${tokenDigest(at.token)}`;
   const [note] = await sql<(ShortNote & { locked: boolean })[]>`
-    select (${challenge}) as locked, s.id, s.slug, s.visibility, s.owner_id is not distinct from ${viewer?.id ?? null} as owner,
+    select ${imageList()},(${challenge}) as locked, s.id, s.slug, s.visibility, s.owner_id is not distinct from ${viewer?.id ?? null} as owner,
            v.source, v.format, v.number as version, v.published_at as "publishedAt"
     from slip.shares s join slip.versions v on v.share_id = s.id and v.number = coalesce(${version}::int, s.current_version)
     left join slip.links l on l.share_id=s.id and l.retired_at is null

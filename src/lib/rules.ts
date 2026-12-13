@@ -1,3 +1,4 @@
+import type { Attachment } from './images.ts';
 // Publishing rules shared by the browser editor and the server. Keep this module free of
 // browser and Node APIs so both sides apply the same limits.
 
@@ -10,7 +11,7 @@ export type NoteProblem = 'blank' | 'too_long';
 export type SlugProblem = 'too_long' | 'bad_char' | 'edge_hyphen';
 
 export function isVisibility(value: unknown): value is Visibility {
-  return value === 'public' || value === 'link' || value==='private';
+  return value === 'public' || value === 'link' || value === 'private';
 }
 
 // Length is measured in UTF-16 code units, the unit JavaScript strings use.
@@ -48,15 +49,35 @@ export function suggestSlug(raw: string): string {
 
 // The JSON body of POST /api/publish. `slug` is the raw field text. An edit names the
 // share it changes and the version its text is based on.
-export type CreatePayload = { kind: 'create'; format?: Format; source: string; slug: string; visibility: Visibility };
-export type EditPayload = { kind: 'edit'; format?: Format; shareId: string; base: number; source: string };
+export type CreatePayload = {
+  kind: 'create';
+  images?: Attachment[];
+  format?: Format;
+  source: string;
+  slug: string;
+  visibility: Visibility;
+};
+export type EditPayload = {
+  kind: 'edit';
+  images?: Attachment[];
+  format?: Format;
+  shareId: string;
+  base: number;
+  source: string;
+};
 export type PublishPayload = CreatePayload | EditPayload;
 export type RestoreRequest = {
-  kind: 'restore'; requestId: string; shareId: string; base: number; fromVersion: number; expectedAccount: string;
+  kind: 'restore';
+  requestId: string;
+  shareId: string;
+  base: number;
+  fromVersion: number;
+  expectedAccount: string;
 };
 export type PublishRequestBody = PublishPayload & { requestId: string; expectedAccount?: string };
 
 export function samePayload(a: PublishPayload, b: PublishPayload): boolean {
+  if (JSON.stringify(a.images ?? []) !== JSON.stringify(b.images ?? [])) return false;
   if ((a.format ?? 'plain') !== (b.format ?? 'plain')) return false;
   if (a.kind === 'create' && b.kind === 'create') {
     return a.source === b.source && a.slug === b.slug && a.visibility === b.visibility;
@@ -81,10 +102,20 @@ export type PublishedShare = PublishSuccess & { url: string };
 
 // The JSON body of a failed publish.
 export type PublishFailure =
-  | { code: 'invalid'; fields: { format?: 'unknown'; fromVersion?: 'earlier'; source?: NoteProblem; slug?: SlugProblem } }
+  | {
+      code: 'invalid';
+      fields: {
+        images?: 'invalid';
+        format?: 'unknown';
+        fromVersion?: 'earlier';
+        source?: NoteProblem;
+        slug?: SlugProblem;
+      };
+    }
   | { code: 'unauthenticated' | 'account_changed' | 'refresh_required' }
   | { code: 'not_found' }
   | { code: 'slug_taken' }
   | { code: 'conflict'; current: number }
   | { code: 'request_reused' }
+  | { code: 'upload_required'; slots: number[] }
   | { code: 'rate_limited' };

@@ -1,6 +1,6 @@
 import type { Format, Visibility } from '../rules.ts';
 import { db } from './db.ts';
-import { versionNumber, type ShortNote } from './read.ts';
+import { imageList, versionNumber, type ShortNote } from './read.ts';
 
 type Policy = {
   id: string;
@@ -47,7 +47,7 @@ export async function ownedNote(owner: string | undefined, slug: string, selecte
   const version = selected === null ? null : versionNumber(selected);
   if (selected !== null && !version) return null;
   const [note] = await db()<OwnedNote[]>`
-    select ${policy()},exists(select 1 from slip.links l where l.share_id=s.id and l.password_hash is not null) as "protectedLink",array(select email from slip.invitations i where i.share_id=s.id and s.visibility='private' order by email) recipients,true as owner,v.number as version,v.source,v.format,v.published_at as "publishedAt"
+    select ${policy()},${imageList()},exists(select 1 from slip.links l where l.share_id=s.id and l.password_hash is not null) as "protectedLink",array(select email from slip.invitations i where i.share_id=s.id and s.visibility='private' order by email) recipients,true as owner,v.number as version,v.source,v.format,v.published_at as "publishedAt"
     from slip.shares s join slip.versions v on v.share_id=s.id and v.number=coalesce(${version}::int,s.current_version)
     where s.slug=${slug} and s.owner_id=${owner} and s.deleted_at is null
   `;

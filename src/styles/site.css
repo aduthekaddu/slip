@@ -447,3 +447,12 @@ input:not([type='radio'], [type='checkbox']) {
 .access dialog p { margin-block: 1rem; }
 .access .danger { color: var(--error); }
 .access #zone { color: var(--muted); }
+
+.picker { align-self: center; justify-self: start; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.picker:has(+ input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
+.attachment { display: grid; grid-template-columns: 4rem minmax(0,1fr) auto; gap: .6rem; align-items: center; margin-block: .75rem; }
+.attachment img { width: 4rem; height: 3.2rem; object-fit: contain; border-radius: .3rem; background: var(--tint); }
+.attachment label { font-size: .85rem; min-width: 0; }
+.attachment .error, .attachment > input { grid-column: 1/-1; }
+.attachment .error:empty, [data-mode='published'] #attachments { display: none; }
+.screenshot { display: block; max-width: 100%; height: auto; margin-block: .8rem; border-radius: .3rem; }

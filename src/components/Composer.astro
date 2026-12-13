@@ -49,6 +49,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       aria-describedby="note-error published-hint" readonly={!!edit}>{initialText}</textarea>
   </div>
 
+  <div id="attachments" data-images={edit?JSON.stringify(edit.images.map(({slot,alt,imageId})=>({slot,alt,imageId}))):'[]'}></div>
   <div class="controls">
     <div class="settings">
       <button type="button" id="settings-toggle" aria-expanded="false" aria-controls="link-settings"
@@ -86,6 +87,8 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
           </div>
         </div>
         <label class="format"><input id="markdown" type="checkbox" checked={edit?.format === 'markdown'} /> Render as Markdown</label>
+        <label class="picker" for="screenshots">Add screenshot</label>
+        <input id="screenshots" class="vh" type="file" accept="image/png,image/jpeg,image/webp" multiple />
       </div>
     </div>
     <p class="error" id="note-error" role="alert"></p>
