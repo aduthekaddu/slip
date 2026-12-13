@@ -4,6 +4,7 @@
 export const noteLimit = 100_000;
 export const slugLimit = 64;
 
+export type Format = 'plain' | 'markdown';
 export type Visibility = 'public' | 'link';
 export type NoteProblem = 'blank' | 'too_long';
 export type SlugProblem = 'too_long' | 'bad_char' | 'edge_hyphen';
@@ -47,12 +48,16 @@ export function suggestSlug(raw: string): string {
 
 // The JSON body of POST /api/publish. `slug` is the raw field text. An edit names the
 // share it changes and the version its text is based on.
-export type CreatePayload = { kind: 'create'; source: string; slug: string; visibility: Visibility };
-export type EditPayload = { kind: 'edit'; shareId: string; base: number; source: string };
+export type CreatePayload = { kind: 'create'; format?: Format; source: string; slug: string; visibility: Visibility };
+export type EditPayload = { kind: 'edit'; format?: Format; shareId: string; base: number; source: string };
 export type PublishPayload = CreatePayload | EditPayload;
-export type PublishRequestBody = PublishPayload & { requestId: string };
+export type RestoreRequest = {
+  kind: 'restore'; requestId: string; shareId: string; base: number; fromVersion: number; expectedAccount: string;
+};
+export type PublishRequestBody = PublishPayload & { requestId: string; expectedAccount?: string };
 
 export function samePayload(a: PublishPayload, b: PublishPayload): boolean {
+  if ((a.format ?? 'plain') !== (b.format ?? 'plain')) return false;
   if (a.kind === 'create' && b.kind === 'create') {
     return a.source === b.source && a.slug === b.slug && a.visibility === b.visibility;
   }
@@ -63,19 +68,21 @@ export function samePayload(a: PublishPayload, b: PublishPayload): boolean {
 }
 
 // The JSON body of a successful publish.
-export type PublishedShare = {
+export type PublishSuccess = {
   shareId: string;
   slug: string;
   visibility: Visibility;
   version: number;
-  url: string;
+  url: string | null;
   replayed: boolean;
 };
 
+export type PublishedShare = PublishSuccess & { url: string };
+
 // The JSON body of a failed publish.
 export type PublishFailure =
-  | { code: 'invalid'; fields: { source?: NoteProblem; slug?: SlugProblem } }
-  | { code: 'unauthenticated' }
+  | { code: 'invalid'; fields: { format?: 'unknown'; source?: NoteProblem; slug?: SlugProblem } }
+  | { code: 'unauthenticated' | 'account_changed' }
   | { code: 'not_found' }
   | { code: 'slug_taken' }
   | { code: 'conflict'; current: number }

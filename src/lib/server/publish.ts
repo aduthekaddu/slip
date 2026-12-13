@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
 import {
   isVisibility, noteProblem, readSlugField,
-  type PublishFailure, type PublishedShare, type Visibility,
+  type Format, type PublishFailure, type PublishedShare, type Visibility,
 } from '../rules.ts';
 import { deriveKey, newLinkToken, openToken, sealToken, slugCandidate, slugKey, tokenDigest } from './crypto.ts';
 import { db } from './db.ts';
 import { appOrigin } from './http.ts';
 
-type Command = { requestId: string; source: string; hash: Buffer } & (
+type Command = { requestId: string; source: string; format: Format; legacy: boolean; hash: Buffer } & (
   | { kind: 'create'; slug: string | null; visibility: Visibility }
   | { kind: 'edit'; shareId: string; base: number }
 );
@@ -39,19 +39,24 @@ function fingerprint(...fields: unknown[]): Buffer {
 
 export function parsePublishRequest(body: unknown): ParsedPublish {
   if (typeof body !== 'object' || body === null) return { ok: false, status: 400 };
-  const { kind, requestId, source, slug, visibility, shareId, base } = body as Record<string, unknown>;
+  const { kind, requestId, source, slug, visibility, shareId, base, format } = body as Record<string, unknown>;
   if (typeof requestId !== 'string' || !uuid.test(requestId) || typeof source !== 'string') {
     return { ok: false, status: 400 };
   }
   const problem = noteProblem(source);
-  const common = { requestId: requestId.toLowerCase(), source };
+  if (format !== undefined && format !== 'markdown' && format !== 'plain') {
+    return { ok: false, status: 422, failure: { code: 'invalid', fields: { format: 'unknown' } } };
+  }
+  const common = { requestId: requestId.toLowerCase(), source, format: (format ?? 'plain') as Format, legacy: format === undefined };
+  // Preserve the exact old JSON tuple when publishing or retrying plain text.
+  const suffix = format === 'markdown' ? [format] : [];
   if (kind === 'edit') {
     if (typeof shareId !== 'string' || !uuid.test(shareId) ||
         typeof base !== 'number' || !Number.isSafeInteger(base) || base < 1) {
       return { ok: false, status: 400 };
     }
     if (problem) return { ok: false, status: 422, failure: { code: 'invalid', fields: { source: problem } } };
-    return { ok: true, command: { ...common, kind, shareId, base, hash: fingerprint(kind, shareId, base, source) } };
+    return { ok: true, command: { ...common, kind, shareId, base, hash: fingerprint(kind, shareId, base, source, ...suffix) } };
   }
   if (kind !== 'create' || typeof slug !== 'string' || !isVisibility(visibility)) return { ok: false, status: 400 };
   const field = readSlugField(slug);
@@ -60,7 +65,7 @@ export function parsePublishRequest(body: unknown): ParsedPublish {
     return { ok: false, status: 422, failure: { code: 'invalid', fields } };
   }
   // Compare the original payload on retry, even if two spellings normalize to the same slug.
-  const hash = fingerprint(kind, slug, visibility, source);
+  const hash = fingerprint(kind, slug, visibility, source, ...suffix);
   return { ok: true, command: { ...common, kind, slug: field.slug, visibility, hash } };
 }
 

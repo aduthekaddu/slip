@@ -8,7 +8,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (refused) return refused;
   if (!locals.viewer) return json({ code: 'unauthenticated' }, 401);
 
-  const parsed = parsePublishRequest(await readJson(request));
+  const body = await readJson(request);
+  if (body && typeof body === 'object' && 'expectedAccount' in body && body.expectedAccount !== locals.viewer.id) {
+    return json({ code: 'account_changed' }, 409);
+  }
+  const parsed = parsePublishRequest(body);
   if (!parsed.ok) return parsed.status === 422 ? json(parsed.failure, 422) : json({ code: 'bad_request' }, 400);
 
   try {

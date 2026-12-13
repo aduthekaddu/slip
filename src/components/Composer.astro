@@ -14,7 +14,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 ---
 
 <form method="post" id="ticket" data-mode="form" data-signed-in={String(signedIn)}
-      data-share={edit?.id} data-base={edit?.version} novalidate>
+      data-account={Astro.locals.viewer?.id} data-share={edit?.id} data-base={edit?.version} novalidate>
   <div class="tools">
     <CopyButton id="copy-text" />
   </div>
@@ -83,6 +83,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
             <button type="button" class="link-button" id="slug-fix" hidden></button>
           </div>
         </div>
+        <label class="format"><input id="markdown" type="checkbox" checked={edit?.format === 'markdown'} /> Render as Markdown</label>
       </div>
     </div>
     <p class="error" id="note-error" role="alert"></p>
@@ -110,7 +111,8 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
     <div id="issued" class="panel" hidden>
       <p class="issued-head"><span class="badge">Published</span> <span id="version"></span> · <span id="published-access"></span></p>
       <p id="published-hint">This version is published, so typing here won’t change it. Choose Edit to change it.</p>
-      <div class="row link-row">
+      <a href="/my-shares" id="manage" hidden>Manage access in My shares</a>
+      <div class="row link-row" id="destination">
         <input id="issued-url" class="field" type="text" aria-label="Your link" readonly />
         <CopyButton id="copy-link" />
         <a id="open-link" class="quiet" target="_blank" rel="noopener noreferrer">Open</a>

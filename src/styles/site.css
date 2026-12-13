@@ -294,7 +294,7 @@ fieldset label:has(input:checked) { color: var(--ink); }
 fieldset input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); cursor: inherit; }
 fieldset:disabled label { cursor: default; }
 fieldset:disabled label:has(input:not(:checked)), [data-mode='published'] :is(.settings, #publish-cell) { display: none; }
-input:not([type='radio']) {
+input:not([type='radio'], [type='checkbox']) {
   color: var(--ink);
   font-size: max(16px, 1rem);
   min-width: 0;
@@ -413,3 +413,16 @@ input:not([type='radio']) {
 }
 
 .metadata :is(a,button) { color: var(--accent); margin-left: 0.75rem; }
+.format { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; accent-color: var(--accent); }
+
+.note.markdown { white-space: normal; }
+.markdown :is(p, ul, ol, blockquote, .snippet) { margin: 0 0 1em; }
+.markdown :is(ul,ol) { padding-left: 1.5em; }
+.markdown li > p { margin-bottom: 0.2em; }
+.markdown blockquote { padding-left: 1em; border-left: 3px solid var(--line-strong); color: var(--muted); }
+.markdown a { color: var(--accent); text-decoration: underline; }
+.markdown code { font-size: 0.84em; background: var(--tint); }
+.snippet { position: relative; border-radius: 12px; background: var(--tint); padding: 1rem; }
+.snippet .copy { position: absolute; top: 0; right: 1rem; font-family: system-ui, sans-serif; }
+.js .snippet { padding-top: 2.75rem; }
+.snippet pre { overflow: auto; margin: 0; white-space: pre; }

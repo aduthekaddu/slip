@@ -1,9 +1,9 @@
 import type { APIRoute, Params } from 'astro';
-import type { Visibility } from '../rules.ts';
+import type { Format, Visibility } from '../rules.ts';
 import { tokenDigest } from './crypto.ts';
 import { db } from './db.ts';
 
-export type SharedNote = { source: string; version: number; publishedAt: Date };
+export type SharedNote = { format: Format; source: string; version: number; publishedAt: Date };
 export type ShortNote = SharedNote & { id: string; slug: string; visibility: Visibility; owner: boolean };
 
 type Address = { slug: string } | { token: string };

@@ -1,5 +1,7 @@
 ---
 import type { SharedNote } from '../lib/server/read.ts';
+import Markdown from './Markdown.astro';
+import { parseMarkdown } from '../lib/server/markdown.ts';
 import CopyButton from './CopyButton.astro';
 
 interface Props {
@@ -19,7 +21,8 @@ const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UT
     {editPath && <a class="quiet" href={editPath}>Edit</a>}
     <CopyButton id="copy-note" pending />
   </div>
-  <div class="note" id="reader-note">{note.source}</div>
+  <div class:list={['note', {markdown: note.format === 'markdown'}]} id="reader-note">{note.format === 'markdown'
+    ? <Markdown nodes={parseMarkdown(note.source)} /> : note.source}</div>
   <p class="metadata">Version {note.version} · <time datetime={published}>{shown}</time>
     <a id="raw" hidden>Raw</a>
     <button id="pin" type="button" hidden>Copy version link</button>
@@ -54,6 +57,16 @@ const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UT
       announce('Couldn’t load this version to copy.');
     }
   });
+
+  for (const copy of article.querySelectorAll<HTMLButtonElement>('.snippet button')) {
+    const code = copy.parentElement!.querySelector('code')!;
+    copy.hidden = false;
+    copy.addEventListener('click', async () => {
+      if (!(await copyText(code.textContent ?? '', copy, announce))) {
+        window.getSelection()?.selectAllChildren(code);
+      }
+    });
+  }
 
   const time = document.querySelector('time[datetime]');
   const when = time ? new Date(time.getAttribute('datetime') ?? '') : null;

@@ -19,6 +19,7 @@
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
     "astro": "7.5.0",
+    "mdast-util-from-markdown": "2.1.0",
     "postgres": "4.3.0"
   },
   "devDependencies": {
