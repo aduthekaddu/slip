@@ -358,24 +358,23 @@ async function publish(): Promise<void> {
   if (publishing || !ready || form.dataset.mode === 'published') return;
   alertBox.textContent = '';
   draft = { ...draft, validated: true };
-  if (!validate(true)) {
+  if (!draft.pending && !validate(true)) {
     await save().catch(() => {});
     return;
   }
-  const current = payload();
-  const pending = draft.pending && samePayload(draft.pending.payload, current)
-    ? draft.pending
-    : { requestId: crypto.randomUUID(), payload: current };
-  draft = { ...draft, pending };
   publishing = true;
   publishButton.setAttribute('aria-busy', 'true');
   try {
-    // Persist the exact request before navigation or a write that might lose its response.
-    await save();
     if (form.dataset.signedIn !== 'true') {
+      await save();
       askToSignIn();
       return;
     }
+    // Until a reply settles the previous attempt, retry its snapshot even if
+    // the editable draft has changed. Sign-in alone never starts a request.
+    const pending = draft.pending ?? { requestId: crypto.randomUUID(), payload: payload() };
+    draft = { ...draft, pending };
+    await save();
     const response = await fetch('/api/publish', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -383,7 +382,17 @@ async function publish(): Promise<void> {
     });
     const body = (await response.json()) as PublishedShare | PublishFailure;
     if (response.ok && 'url' in body) await showIssued(body, pending);
-    else if ('code' in body) showFailure(body);
+    else if ('code' in body) {
+      // A definite rejection frees the next submission to use corrected input.
+      // Save this tab's text again: a winning tab may have cleared the shared
+      // record while our edit was in flight. Keep the stale base for review.
+      if (response.status >= 400 && response.status < 500) {
+        draft = { ...draft, pending: null };
+        if (body.code === 'conflict') remote = null;
+        await save().catch(() => {});
+      }
+      showFailure(body);
+    }
   } catch {
     if (status.dataset.tone !== 'error') alertBox.textContent = 'Couldn’t confirm publication. Check your connection and retry.';
   } finally {
