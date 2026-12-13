@@ -335,6 +335,9 @@ async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pen
 
 function showFailure(failure: PublishFailure): void {
   switch (failure.code) {
+    case 'refresh_required':
+      alertBox.textContent = 'Refresh this editor and review the format before publishing again.';
+      return;
     case 'account_changed':
       alertBox.textContent = 'Sign back in to the original account to retry this publish.';
       askToSignIn();

@@ -18,7 +18,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   try {
     const result = await publish(locals.viewer.id, parsed.command);
     if ('url' in result) return json(result);
-    const status = result.code === 'not_found' ? 404 : result.code === 'rate_limited' ? 429 : 409;
+    const status = result.code === 'invalid' ? 422 : result.code === 'not_found' ? 404 : result.code === 'rate_limited' ? 429 : 409;
     return json(result, status);
   } catch (error) {
     logFailure('publish', error);

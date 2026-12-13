@@ -25,13 +25,13 @@ export async function readVersion(at: Address, number: string | undefined, viewe
   const permitted = 'slug' in at
     ? sql`s.slug = ${at.slug} and (s.visibility = 'public' or s.owner_id = ${viewer})`
     : sql`s.visibility = 'link' and exists (
-        select 1 from slip.links l where l.share_id = s.id and l.token_digest = ${tokenDigest(at.token)}
+        select 1 from slip.links l where l.share_id = s.id and l.retired_at is null and l.token_digest = ${tokenDigest(at.token)}
       )`;
   const [note] = await sql<ShortNote[]>`
     select s.id, s.slug, s.visibility, s.owner_id is not distinct from ${viewer} as owner,
-           v.source, v.number as version, v.published_at as "publishedAt"
+           v.source, v.format, v.number as version, v.published_at as "publishedAt"
     from slip.shares s join slip.versions v on v.share_id = s.id and v.number = coalesce(${version}::int, s.current_version)
-    where ${permitted}
+    where slip.enabled(s) and ${permitted}
   `;
   return note ?? null;
 }

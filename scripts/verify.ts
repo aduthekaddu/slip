@@ -609,6 +609,16 @@ async function execute(): Promise<void> {
     if (result.code !== 0) throw Error('Local migration failed');
     return 'Local Auth account and original receipts seeded before pending migrations';
   }))) return;
+  for (const name of legacy() ? ['upgrade 02','repeat upgrade 02'] : ['upgrade 02']) {
+    if (!(await step(name, async () => {
+      const result = await run('npm',['run','upgrade:02'], {
+        cwd:repo, log:'upgrade.log', timeoutMs:60_000,
+        env:{...process.env,DATABASE_URL:stack.dbUrl,SLIP_SECRET:state.secret},
+      });
+      if (result.code !== 0) throw Error('Offline upgrade failed: ' + describeExit(result));
+      return 'Server upgrade completed';
+    }))) return;
+  }
   if (!(await step('app', () => startApp(origin, port, stack)))) return;
   await runPreflight(origin, stack);
   if (state.preflight.every((check) => check.ok)) await runCases(origin, stack);

@@ -81,8 +81,8 @@ export type PublishedShare = PublishSuccess & { url: string };
 
 // The JSON body of a failed publish.
 export type PublishFailure =
-  | { code: 'invalid'; fields: { format?: 'unknown'; source?: NoteProblem; slug?: SlugProblem } }
-  | { code: 'unauthenticated' | 'account_changed' }
+  | { code: 'invalid'; fields: { format?: 'unknown'; fromVersion?: 'earlier'; source?: NoteProblem; slug?: SlugProblem } }
+  | { code: 'unauthenticated' | 'account_changed' | 'refresh_required' }
   | { code: 'not_found' }
   | { code: 'slug_taken' }
   | { code: 'conflict'; current: number }
