@@ -1,8 +1,8 @@
 ---
 import type { Nodes } from 'mdast';
-import { destination, tagFor } from '../lib/server/markdown.ts';
-interface Props { nodes: Nodes[] }
-const { nodes } = Astro.props;
+import { destination, linkDefinitions, tagFor } from '../lib/server/markdown.ts';
+interface Props { nodes: Nodes[]; definitions?: Map<string, string> }
+const { nodes, definitions = linkDefinitions(nodes) } = Astro.props;
 ---
 {nodes.map(node => {
   switch (node.type) {
@@ -21,15 +21,17 @@ const { nodes } = Astro.props;
         <pre tabindex="0"><code>{node.value}</code></pre>
       </div>
     );
-    case 'link': {
-      const href = destination(node.url);
-      return href ? <a href={href} rel="noreferrer"><Astro.self nodes={node.children} /></a>
-                  : <Astro.self nodes={node.children} />;
+    case 'link':
+    case 'linkReference': {
+      const url = node.type === 'link' ? node.url : definitions.get(node.identifier);
+      const href = url && destination(url);
+      return href ? <a href={href} rel="noreferrer"><Astro.self nodes={node.children} definitions={definitions} /></a>
+                  : <Astro.self nodes={node.children} definitions={definitions} />;
     }
     default: {
       if (!('children' in node)) return null;
       const Tag = tagFor(node);
-      return <Tag><Astro.self nodes={node.children} /></Tag>;
+      return <Tag><Astro.self nodes={node.children} definitions={definitions} /></Tag>;
     }
   }
 })}

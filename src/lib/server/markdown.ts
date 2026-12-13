@@ -5,6 +5,18 @@ export function parseMarkdown(source: string) {
   return fromMarkdown(source).children;
 }
 
+// mdast normalizes reference identifiers. Definitions apply document-wide,
+// including to earlier links, and the first definition wins.
+export function linkDefinitions(nodes: Nodes[]) {
+  const urls = new Map<string, string>();
+  function visit(node: Nodes) {
+    if (node.type === 'definition' && !urls.has(node.identifier)) urls.set(node.identifier, node.url);
+    if ('children' in node) node.children.forEach(visit);
+  }
+  nodes.forEach(visit);
+  return urls;
+}
+
 // Only application constants can become element names.
 export function tagFor(node: Nodes) {
   switch (node.type) {

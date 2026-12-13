@@ -10,6 +10,15 @@ if (article) {
   const raw = article.querySelector<HTMLAnchorElement>('#raw');
   const button = article.querySelector<HTMLButtonElement>('#copy-note');
   if (pin && raw && button) {
+    const manual = element('manual-copy', HTMLTextAreaElement);
+    const copyOrSelect = async (value: string, control: HTMLButtonElement, label: string) => {
+      if (await copyText(value, control, announce)) return;
+      manual.setAttribute('aria-label', label);
+      manual.value = value;
+      manual.hidden = false;
+      manual.focus();
+      manual.select();
+    };
     const path = location.pathname.replace(/\/$/, '');
     const root = article.dataset.preview ?? path.replace(/\/v\/\d+$/, '');
     const selected = root + '/v/' + article.dataset.version;
@@ -28,7 +37,7 @@ if (article) {
           if (!response.ok) throw Error();
           url = (await response.json()).url;
         }
-        await copyText(url, pin, announce);
+        await copyOrSelect(url, pin, 'Version link to copy');
       } catch {
         announce('This version link is unavailable. Refresh to check access.');
       }
@@ -38,12 +47,7 @@ if (article) {
         const response = await fetch(selected + '/raw', { redirect: 'error' });
         if (!response.ok) throw Error();
         const source = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer());
-        if (!(await copyText(source, button, announce))) {
-          const manual = element('manual-copy', HTMLTextAreaElement);
-          manual.value = source;
-          manual.hidden = false;
-          manual.select();
-        }
+        await copyOrSelect(source, button, 'Source to copy');
       } catch {
         announce('Couldn’t load this version to copy.');
       }
