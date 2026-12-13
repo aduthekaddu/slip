@@ -7,6 +7,7 @@ import {
 } from '../support/composer.ts';
 import { sharesOf } from '../support/db.ts';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
+import { signInLink } from '../support/inbox.ts';
 import { signIn } from '../support/session.ts';
 
 function text(): string {
@@ -75,7 +76,7 @@ test('a conflicting edit survives reload in tabs sharing IndexedDB', async ({ co
   observe('The losing tab restored its exact unsent text and stale base warning.');
 });
 
-for (const mode of ['generated', 'chosen', 'edit']) {
+for (const mode of ['generated', 'chosen', 'edit', 'session-expired']) {
   test(`recover a lost ${mode} receipt after further typing`, async ({ context }) => {
     expectation('Retry the exact submitted request, recover the original receipt once and continue the newer draft.');
     const { page, email } = await signIn(context, `retry-${mode}`);
@@ -113,15 +114,37 @@ for (const mode of ['generated', 'chosen', 'edit']) {
       await waitForSaved(page);
       await expect(noteBox(page)).toHaveValue(later);
     }
+    if (mode === 'session-expired') {
+      // Remove only the disposable browser session. The open editor still
+      // thinks it is signed in, so the real publish endpoint answers 401.
+      await context.clearCookies();
+      const denied = await publishAndWait(page);
+      expect(denied.status).toBe(401);
+      expect(failureCode(denied.body)).toBe('unauthenticated');
+      expect(requests[1]).toEqual(requests[0]);
+      expect(await sharesOf(email)).toMatchObject([{ id: lost.shareId, versions: 1 }]);
+      await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
+      // The disposable Auth service enforces a one-second email resend interval.
+      await page.waitForTimeout(1000);
+      await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();
+      await expect(page.getByText('Check your inbox').first()).toBeVisible();
+      await page.goto(await signInLink(email, 1));
+      for (const cookie of await context.cookies()) recordSensitive('cookie', cookie.value);
+      await expect(page.locator('#ticket')).toHaveAttribute('data-signed-in', 'true');
+      await page.reload();
+      await waitForSaved(page);
+      await expect(noteBox(page)).toHaveValue(later);
+      observe('Original request received 401 with one committed version. Same owner signed in again and reloaded the newer text.');
+    }
     const retry = await publishAndWait(page);
     if (isPublished(retry.body)) recordSensitive('share link', retry.body.url);
-    const sameId = requests[1]?.requestId === requests[0]?.requestId;
-    const sameText = requests[1]?.source === submitted;
+    const sameId = requests.at(-1)?.requestId === requests[0]?.requestId;
+    const sameText = requests.at(-1)?.source === submitted;
     const shares = await sharesOf(email);
     observe(`Retry HTTP ${retry.status}, same ID: ${sameId}, original text: ${sameText}, shares: ${shares.length}.`);
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(mode === 'session-expired' ? 3 : 2);
     expect(sameId, 'retry uses the original request ID').toBe(true);
-    expect(requests[1], 'retry sends the entire original snapshot').toEqual(requests[0]);
+    expect(requests.at(-1), 'retry sends the entire original snapshot').toEqual(requests[0]);
     expect(retry.body).toEqual({ ...lost, replayed: true });
     expect(shares).toMatchObject([{ id: lost.shareId, versions: lost.version, current_version: lost.version }]);
     const reader = await context.newPage();
