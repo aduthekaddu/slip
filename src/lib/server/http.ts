@@ -32,10 +32,19 @@ export async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-// A sign-in may only return to a path on this origin.
+// Only the editor and library initiate sign-in. Keep reader tokens and query
+// strings out of the email and callback, even when the browser has a stale URL.
 export function safeNext(value: unknown): string {
-  if (typeof value !== 'string' || value.length > 2048) return '/';
-  if (!value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) return '/';
-  if (/[\u0000-\u001f\u007f]/.test(value)) return '/';
-  return value;
+  if (
+    typeof value === 'string' &&
+    /^\/(?:my-shares(?:\/[a-z0-9-]{1,64})?|share\/[a-z0-9-]{1,64}\/edit)\/?$/.test(value)
+  ) {
+    return value;
+  }
+  return '/';
+}
+
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function positiveInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647;
 }

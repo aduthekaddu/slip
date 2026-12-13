@@ -1,39 +1,46 @@
+import type { APIRoute, Params } from 'astro';
+import type { Format, Visibility } from '../rules.ts';
 import { tokenDigest } from './crypto.ts';
 import { db } from './db.ts';
 
-export type SharedNote = { source: string; version: number; publishedAt: Date };
+export type SharedNote = { format: Format; source: string; version: number; publishedAt: Date };
+export type ShortNote = SharedNote & { id: string; slug: string; visibility: Visibility; owner: boolean };
 
-// Issued link tokens are 32 base64url characters. Anything else cannot match a link.
-const linkToken = /^[A-Za-z0-9_-]{32}$/;
+type Address = { slug: string } | { token: string };
 
-// The latest version behind an active link, checked on every request: the token's digest
-// must match the share's link and the share must still be link-only.
-export async function readLinkNote(token: string): Promise<SharedNote | null> {
-  if (!linkToken.test(token)) return null;
-  const [row] = await db()<{ source: string; version: number; published_at: Date }[]>`
-    select v.source, v.number as version, v.published_at
-    from slip.links l
-    join slip.shares s on s.id = l.share_id
-    join slip.versions v on v.share_id = s.id and v.number = s.current_version
-    where l.token_digest = ${tokenDigest(token)} and s.visibility = 'link'
-  `;
-  return row ? { source: row.source, version: row.version, publishedAt: row.published_at } : null;
+export function address(params: Params): Address {
+  return params.slug === undefined ? { token: params.token ?? '' } : { slug: params.slug };
 }
 
-export type ShortNote = SharedNote & {
-  id: string;
-  slug: string;
-  visibility: 'public' | 'link';
-  owner: boolean;
-};
+export function versionNumber(value: string): number | null {
+  return /^[1-9][0-9]{0,9}$/.test(value) && Number(value) <= 2147483647 ? Number(value) : null;
+}
 
-// Use the same predicate for the short reader and editor. No token is fetched.
-export async function readShortNote(slug: string, viewer: string | null, edit = false): Promise<ShortNote | null> {
-  const [note] = await db()<ShortNote[]>`
+// A pin selects content. Both paths still check the current policy in this statement.
+export async function readVersion(at: Address, number: string | undefined, viewer: string | null) {
+  const version = number === undefined ? null : versionNumber(number);
+  if (number !== undefined && version === null) return null;
+  if ('token' in at && !/^[A-Za-z0-9_-]{32}$/.test(at.token)) return null;
+  const sql = db();
+  const permitted =
+    'slug' in at
+      ? sql`s.slug = ${at.slug} and (s.visibility = 'public' or s.owner_id = ${viewer})`
+      : sql`s.visibility = 'link' and exists (
+        select 1 from slip.links l where l.share_id = s.id and l.retired_at is null and l.token_digest = ${tokenDigest(at.token)}
+      )`;
+  const [note] = await sql<ShortNote[]>`
     select s.id, s.slug, s.visibility, s.owner_id is not distinct from ${viewer} as owner,
-           v.source, v.number as version, v.published_at as "publishedAt"
-    from slip.shares s join slip.versions v on v.share_id = s.id and v.number = s.current_version
-    where s.slug = ${slug} and (s.owner_id = ${viewer} or (not ${edit} and s.visibility = 'public'))
+           v.source, v.format, v.number as version, v.published_at as "publishedAt"
+    from slip.shares s join slip.versions v on v.share_id = s.id and v.number = coalesce(${version}::int, s.current_version)
+    where slip.enabled(s) and ${permitted}
   `;
   return note ?? null;
 }
+
+export const raw: APIRoute = async ({ params, locals, request }) => {
+  const note = await readVersion(address(params), params.number, locals.viewer?.id ?? null);
+  return new Response(note && request.method !== 'HEAD' ? note.source : null, {
+    status: note ? 200 : 404,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
+  });
+};

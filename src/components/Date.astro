@@ -1,0 +1,12 @@
+---
+interface Props { value: Date }
+const { value } = Astro.props;
+---
+<time datetime={value.toISOString()}>{value.toLocaleDateString('en', { dateStyle:'medium', timeZone:'UTC' })}</time>
+<script>
+  for (const time of document.querySelectorAll('time[datetime]')) {
+    const date = new Date(time.getAttribute('datetime')!);
+    time.textContent = date.toLocaleDateString('en', { dateStyle: 'medium' });
+    time.setAttribute('title', date.toLocaleString('en', { dateStyle:'full', timeStyle:'short' }));
+  }
+</script>

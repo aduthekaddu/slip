@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import type { Sql } from 'postgres';
 import { runner } from './env.ts';
@@ -67,6 +68,7 @@ export async function rowCounts(): Promise<RowCounts> {
 export async function claimSlug(ownerId: string, slug: string): Promise<void> {
   await withDatabase((sql) =>
     sql.begin(async (tx) => {
+      await tx`insert into slip.slug_reservations(slug,claim_key) values (${slug},${randomBytes(32)})`;
       const [share] = await tx<{ id: string }[]>`
         insert into slip.shares (owner_id, slug, visibility, current_version)
         values (${ownerId}, ${slug}, 'public', 1)

@@ -6,7 +6,7 @@ const reportFile = process.env.SLIP_PLAYWRIGHT_REPORT;
 const outputDir = process.env.SLIP_PLAYWRIGHT_OUTPUT;
 
 if (!baseURL || !reportFile || !outputDir) {
-  throw new Error('The E2E tests need the built app and its test services. Run them with `npm run verify:01`.');
+  throw new Error('The E2E tests need the built app and its test services. Run them with `npm run verify:01` or `npm run verify:02`.');
 }
 
 export default defineConfig({

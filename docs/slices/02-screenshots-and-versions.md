@@ -1,5 +1,7 @@
 # 02. Publish screenshots and pin versions
 
+> Earlier checklist. See the [current Slice 02 plan](02-markdown-and-my-shares.md) for pinned and raw text. The [build order](../../SPEC.md#build-order) puts screenshots in step 03. The original command below does not establish screenshot coverage.
+
 A draft with screenshots survives an upload failure and publishes to a pinned version. Prove the object lifecycle and the common access check before expanding the reader or adding more access settings. See [Versions and routes](../../SPEC.md#versions-and-routes) and [Implementation](../../SPEC.md#implementation).
 
 ## Prove the assumptions first

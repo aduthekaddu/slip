@@ -1,9 +1,10 @@
 ---
-import type { ShortNote } from '../lib/server/read.ts';
+import type { OwnedNote } from '../lib/server/ownership.ts';
 import CopyButton from './CopyButton.astro';
 
-interface Props { edit?: ShortNote; }
+interface Props { edit?: OwnedNote; }
 const { edit } = Astro.props;
+const back = edit && (edit.enabled ? '/share/' : '/my-shares/') + edit.slug;
 const signedIn = Astro.locals.viewer !== null;
 // HTML discards the first newline after <textarea>. Supply it ourselves
 // so an edit preserves even a note that starts with a blank line.
@@ -14,7 +15,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 ---
 
 <form method="post" id="ticket" data-mode="form" data-signed-in={String(signedIn)}
-      data-share={edit?.id} data-base={edit?.version} novalidate>
+      data-account={Astro.locals.viewer?.id} data-share={edit?.id} data-base={edit?.version} novalidate>
   <div class="tools">
     <CopyButton id="copy-text" />
   </div>
@@ -37,8 +38,8 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 
   {edit && (
     <div id="editing" class="editing">
-      <p>Editing <a href={`/share/${edit.slug}`}>/share/{edit.slug}</a> · Version {edit.version}</p>
-      <a class="quiet" href={`/share/${edit.slug}`}>Cancel</a>
+      <p>Editing <a href={back}>/share/{edit.slug}</a> · Version {edit.version}{!edit.enabled && ' · Reader access off'}</p>
+      <a class="quiet" href={back}>Cancel</a>
     </div>
   )}
 
@@ -83,6 +84,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
             <button type="button" class="link-button" id="slug-fix" hidden></button>
           </div>
         </div>
+        <label class="format"><input id="markdown" type="checkbox" checked={edit?.format === 'markdown'} /> Render as Markdown</label>
       </div>
     </div>
     <p class="error" id="note-error" role="alert"></p>
@@ -110,7 +112,8 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
     <div id="issued" class="panel" hidden>
       <p class="issued-head"><span class="badge">Published</span> <span id="version"></span> · <span id="published-access"></span></p>
       <p id="published-hint">This version is published, so typing here won’t change it. Choose Edit to change it.</p>
-      <div class="row link-row">
+      <a href="/my-shares" id="manage" hidden>Manage access in My shares</a>
+      <div class="row link-row" id="destination">
         <input id="issued-url" class="field" type="text" aria-label="Your link" readonly />
         <CopyButton id="copy-link" />
         <a id="open-link" class="quiet" target="_blank" rel="noopener noreferrer">Open</a>
@@ -121,7 +124,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       </div>
     </div>
     <p class="error" id="alert" role="alert"></p>
-    {edit && <a id="review" href={`/share/${edit.slug}`} target="_blank" rel="noopener" hidden>Review latest version</a>}
+    {edit && <a id="review" href={back} target="_blank" rel="noopener" hidden>Review latest version</a>}
     <p class="vh" id="announce" aria-live="polite"></p>
   </div>
 </form>

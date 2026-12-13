@@ -1,17 +1,8 @@
 ---
-import Missing from '../../components/Missing.astro';
-import Reader from '../../components/Reader.astro';
-import Page from '../../layouts/Page.astro';
-import { readLinkNote } from '../../lib/server/read.ts';
-import { markShareResponse } from '../../lib/server/share-response.ts';
+import ReadPage from '../../components/ReadPage.astro';
+import { address, readVersion } from '../../lib/server/read.ts';
 
-// A link-only share's random URL. The token is checked against the share's active link on
-// every request, and nothing on the page repeats it.
-const note = await readLinkNote(Astro.params.token ?? '');
-markShareResponse(Astro.response.headers);
+const note = await readVersion(address(Astro.params), Astro.params.number, Astro.locals.viewer?.id ?? null);
 if (!note) Astro.response.status = 404;
 ---
-
-<Page title={note ? 'A note on Slip' : 'Nothing to read here · Slip'} share>
-  {note ? <Reader note={note} /> : <Missing />}
-</Page>
+<ReadPage note={note} />

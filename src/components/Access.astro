@@ -1,0 +1,44 @@
+---
+import type { OwnedNote } from '../lib/server/ownership.ts';
+interface Props { note: OwnedNote }
+const { note } = Astro.props;
+---
+<section class="management access">
+  <h2>Access</h2>
+  <div class="row">
+    <button type="button" class="quiet" data-action="visibility" data-value={note.visibility === 'link' ? 'public' : 'link'}>
+      {note.visibility === 'link' ? 'Make public' : 'Make link-only'}
+    </button>
+    {note.revoked
+      ? <button type="button" class="quiet" data-action="reopen">Reopen</button>
+      : <button type="button" class="quiet" data-action="revoke">Revoke</button>}
+    {note.enabled && note.visibility === 'link' &&
+      <button type="button" class="quiet" data-action="replace-link">Replace link</button>}
+  </div>
+  {note.enabled && <div class="row">
+    <button type="button" class="link-button" id="latest-link">Copy latest link</button>
+    <input class="field" id="share-url" type="text" aria-label="Current link" readonly hidden />
+  </div>}
+  <div>
+    <label for="expiry">Expiry</label> <span id="zone"></span>
+    <div class="row">
+      <input type="datetime-local" class="field" id="expiry" aria-describedby="date-error" />
+      <button type="button" class="quiet" data-action="set-expiry">Set expiry</button>
+      {note.expires && <button type="button" class="link-button" data-action="clear-expiry">Clear expiry</button>}
+    </div>
+    <p class="error" id="date-error" aria-live="polite"></p>
+  </div>
+  <button class="link-button danger" type="button" id="delete">Delete</button>
+  <dialog id="confirmation" aria-labelledby="confirm-heading">
+    <h2 id="confirm-heading">Delete {note.slug}?</h2>
+    <p>Version {note.current} and all earlier versions will be permanently removed. This short URL stays reserved.</p>
+    <div class="row">
+      <button type="button" class="quiet" autofocus id="cancel">Cancel</button>
+      <button type="button" class="quiet danger" data-action="delete">Confirm delete</button>
+    </div>
+  </dialog>
+  <p role="status" id="access-status" tabindex="-1"></p>
+</section>
+<script>
+  import '../scripts/access.ts';
+</script>

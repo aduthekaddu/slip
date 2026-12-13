@@ -1,6 +1,6 @@
 import {
   noteLimit, noteProblem, readSlugField, samePayload, suggestSlug,
-  type PublishPayload, type PublishFailure, type PublishedShare, type SlugProblem, type Visibility,
+  type PublishPayload, type PublishFailure, type PublishSuccess, type Format, type SlugProblem, type Visibility,
 } from '../lib/rules.ts';
 import { backupKey, clearBackup, fingerprint, parseBackup, readBackup, tabId, writeBackup } from './backup.ts';
 import type { Backup } from './backup.ts';
@@ -21,6 +21,8 @@ const settings = element('link-settings', HTMLElement);
 const accessLabel = element('access-label', HTMLElement);
 const accessDesc = element('access-desc', HTMLElement);
 const radios = form.querySelectorAll<HTMLInputElement>('input[name="visibility"]');
+const markdown = element('markdown', HTMLInputElement);
+const format = (): Format => markdown.checked ? 'markdown' : 'plain';
 const slug = element('slug', HTMLInputElement);
 const slugHint = element('slug-hint', HTMLElement);
 const slugFix = element('slug-fix', HTMLButtonElement);
@@ -100,15 +102,15 @@ function visibility(): Visibility {
 
 function setVisibility(value: Visibility): void {
   for (const radio of radios) radio.checked = radio.value === value;
-  accessLabel.textContent = value === 'public' ? 'Public' : 'Link-only';
+  accessLabel.textContent = (value === 'public' ? 'Public' : 'Link-only') + (markdown.checked ? ' · Markdown' : '');
   accessDesc.textContent = value === 'public'
     ? 'Anyone with the short URL can read this note.'
     : 'Only the separate random link lets others read this note.';
 }
 
 function payload(): PublishPayload {
-  if (shareId && draft.base !== null) return { kind: 'edit', shareId, base: draft.base, source: note.value };
-  return { kind: 'create', source: note.value, slug: slug.value, visibility: visibility() };
+  if (shareId && draft.base !== null) return { kind: 'edit', shareId, base: draft.base, source: note.value, format: format() };
+  return { kind: 'create', source: note.value, format: format(), slug: slug.value, visibility: visibility() };
 }
 
 // Mark even immediate saves busy synchronously. An older completion must never
@@ -123,7 +125,7 @@ function save(checkpoint = false): Promise<void> {
   if (!ready) return saving;
   const writing = ++revision;
   if (status.dataset.tone !== 'error') showStatus('Saving…', 'busy');
-  draft = { ...draft, source: note.value, slug: slug.value, visibility: visibility(), savedAt: Date.now() };
+  draft = { ...draft, source: note.value, format: format(), slug: slug.value, visibility: visibility(), savedAt: Date.now() };
   const snapshot = draft;
   const copy = writeBackup(snapshot, base);
   saving = saving.catch(() => {}).then(() => saveDraft(snapshot)).then(
@@ -143,7 +145,7 @@ function save(checkpoint = false): Promise<void> {
 // The newest typing, written synchronously so a tab closed right now keeps it.
 function backUp(): void {
   if (!ready) return;
-  writeBackup({ ...draft, source: note.value, slug: slug.value, visibility: visibility(), savedAt: Date.now() }, base);
+  writeBackup({ ...draft, source: note.value, format: format(), slug: slug.value, visibility: visibility(), savedAt: Date.now() }, base);
 }
 
 function scheduleSave(): void {
@@ -296,21 +298,26 @@ if (signinNotice) {
   });
 }
 
-async function showIssued(share: PublishedShare, request: NonNullable<Draft['pending']>): Promise<void> {
+async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pending']>): Promise<void> {
   const changed = !samePayload(request.payload, payload());
   note.readOnly = true;
   slug.readOnly = true;
   element('access', HTMLFieldSetElement).disabled = true;
   try {
     await (saveTimer === undefined ? saving : save());
-    await settlePublish(draft.key, request.requestId, share.version);
+    await settlePublish(draft.key, request, share.version);
     clearBackup(draft.key);
     showStatus(changed ? 'Your later changes are saved separately on this device.' : '', 'ok');
   } catch {
     showStatus('Published, but the local draft couldn’t be updated. Copy any changes before leaving.', 'error');
   }
-  url.value = share.url;
-  openLink.href = share.url;
+  url.value = share.url ?? '';
+  if (share.url) openLink.href = share.url;
+  else openLink.removeAttribute('href');
+  element('destination', HTMLElement).hidden = !share.url;
+  const manage = element('manage', HTMLAnchorElement);
+  manage.hidden = !!share.url;
+  manage.href = '/my-shares/' + share.slug;
   element('edit-link', HTMLAnchorElement).href = `/share/${share.slug}/edit`;
   element('version', HTMLElement).textContent = `Version ${share.version}`;
   element('published-access', HTMLElement).textContent = share.visibility === 'link' ? 'Link-only' : 'Public';
@@ -322,12 +329,19 @@ async function showIssued(share: PublishedShare, request: NonNullable<Draft['pen
   window.clearTimeout(adoptTimer);
   remote = null;
   issued.hidden = false;
-  announcer.textContent = 'Published. Your link is ready to copy.';
-  copyLink.focus();
+  announcer.textContent = share.url ? 'Published. Your link is ready to copy.' : 'Published. No reader link is available.';
+  (share.url ? copyLink : manage).focus();
 }
 
 function showFailure(failure: PublishFailure): void {
   switch (failure.code) {
+    case 'refresh_required':
+      alertBox.textContent = 'Refresh this editor and review the format before publishing again.';
+      return;
+    case 'account_changed':
+      alertBox.textContent = 'Sign back in to the original account to retry this publish.';
+      askToSignIn();
+      return;
     case 'unauthenticated':
       askToSignIn();
       return;
@@ -342,6 +356,9 @@ function showFailure(failure: PublishFailure): void {
     case 'conflict':
       alertBox.textContent = `Version ${failure.current} was published elsewhere. Your draft is saved here.`;
       element('review', HTMLAnchorElement).hidden = false;
+      return;
+    case 'not_found':
+      alertBox.textContent = 'This share is unavailable. Your draft is still saved here.';
       return;
     case 'request_reused':
       alertBox.textContent = 'This publish request was already used. Check your draft before trying again.';
@@ -372,22 +389,24 @@ async function publish(): Promise<void> {
     }
     // Until a reply settles the previous attempt, retry its snapshot even if
     // the editable draft has changed. Sign-in alone never starts a request.
-    const pending = draft.pending ?? { requestId: crypto.randomUUID(), payload: payload() };
+    if (draft.pending && !draft.pending.expectedAccount &&
+        !window.confirm('Is this the original account used for this publish? Only retry from that account.')) return;
+    const pending = draft.pending ?? { requestId: crypto.randomUUID(), payload: payload(), expectedAccount: form.dataset.account };
     draft = { ...draft, pending };
     await save();
     const response = await fetch('/api/publish', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...pending.payload, requestId: pending.requestId }),
+      body: JSON.stringify({ ...pending.payload, requestId: pending.requestId, expectedAccount: pending.expectedAccount }),
     });
-    const body = (await response.json()) as PublishedShare | PublishFailure;
+    const body = (await response.json()) as PublishSuccess | PublishFailure;
     if (response.ok && 'url' in body) await showIssued(body, pending);
     else if ('code' in body) {
       // Authentication runs before receipt lookup. A 401 leaves any earlier
       // commit unresolved, so keep the exact request through sign-in.
       // Save this tab's text again: a winning tab may have cleared the shared
       // record while our edit was in flight. Keep the stale base for review.
-      if (body.code !== 'unauthenticated' && response.status >= 400 && response.status < 500) {
+      if (body.code !== 'unauthenticated' && body.code !== 'account_changed' && response.status >= 400 && response.status < 500) {
         draft = { ...draft, pending: null };
         if (body.code === 'conflict') remote = null;
         await save().catch(() => {});
@@ -425,7 +444,7 @@ slug.addEventListener('input', () => {
   checkSlugSoon();
   scheduleSave();
 });
-for (const radio of radios) radio.addEventListener('change', () => {
+for (const radio of [...radios, markdown]) radio.addEventListener('change', () => {
   setVisibility(visibility());
   lastInput = Date.now();
   void save().catch(() => {});
@@ -443,12 +462,12 @@ note.addEventListener('keydown', (event) => {
 });
 
 // What this tab shows, as a fingerprint. An edit page keeps its short URL and access.
-function contentOf(source: string, slugValue: string, access: Visibility): string {
-  return shareId ? fingerprint([source]) : fingerprint([source, slugValue, access]);
+function contentOf(source: string, slugValue: string, access: Visibility, style: Format = 'plain'): string {
+  return shareId ? fingerprint([source, style]) : fingerprint([source, slugValue, access, style]);
 }
 
 function shown(): string {
-  return contentOf(note.value, slug.value, visibility());
+  return contentOf(note.value, slug.value, visibility(), format());
 }
 
 // Keep open tabs on the same draft. Another tab's newest typing arrives as a storage
@@ -476,7 +495,7 @@ function adopt(): void {
   const { draft: incoming, seen } = remote;
   remote = null;
   const mine = shown();
-  const theirs = contentOf(incoming.source, incoming.slug, incoming.visibility);
+  const theirs = contentOf(incoming.source, incoming.slug, incoming.visibility, incoming.format);
   if (theirs === mine) {
     base = mine;
     return;
@@ -494,12 +513,14 @@ function adopt(): void {
     note.setSelectionRange(Math.min(selectionStart, end), Math.min(selectionEnd, end), selectionDirection);
     note.scrollTop = scroll;
   }
+  markdown.checked = incoming.format === 'markdown';
+  setVisibility(visibility());
   if (!shareId) {
     slug.value = incoming.slug;
     setVisibility(incoming.visibility);
     checkSlugSoon();
   }
-  draft = { ...incoming, key: draft.key };
+  draft = { ...incoming, key: draft.key, slug: slug.value, visibility: visibility() };
   base = theirs;
   updateCount();
   if (status.dataset.tone !== 'error') showStatus('Updated from another tab', 'ok');
@@ -524,7 +545,7 @@ copyLink.addEventListener('click', async () => {
 });
 
 if (shareId) {
-  draft = { ...newDraft(note.value, slug.value, visibility()), key: `share:${shareId}`, base: Number(form.dataset.base) };
+  draft = { ...newDraft(note.value, slug.value, visibility()), format: format(), key: `share:${shareId}`, base: Number(form.dataset.base) };
 }
 if (/Macintosh/.test(navigator.userAgent)) element('shortcut', HTMLElement).textContent = '⌘ ↵';
 
@@ -558,7 +579,9 @@ try {
   const backup = readBackup(draft.key)?.draft ?? null;
   const latest = backup ?? stored;
   if (latest) draft = { ...latest, key: draft.key };
-  base = contentOf(draft.source, draft.slug, draft.visibility);
+  if (shareId) draft = { ...draft, slug: slug.value, visibility: visibility() };
+  markdown.checked = draft.format === 'markdown';
+  base = contentOf(draft.source, draft.slug, draft.visibility, draft.format);
   if (shareId && draft.base !== Number(form.dataset.base) && !draft.pending) {
     showFailure({ code: 'conflict', current: Number(form.dataset.base) });
   }

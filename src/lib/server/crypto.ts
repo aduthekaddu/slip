@@ -52,3 +52,18 @@ export function openToken(key: Buffer, context: string, sealed: Buffer): string 
   cipher.setAuthTag(sealed.subarray(12, 28));
   return Buffer.concat([cipher.update(sealed.subarray(28)), cipher.final()]).toString('utf8');
 }
+
+// Separate from deterministic slug generation. This survives removal of the account association.
+export function claimKey(secret: string, owner: string, request: string): Buffer {
+  return createHmac('sha256', deriveKey(secret, 'slip/slug-claims/v1')).update(owner + ':' + request).digest();
+}
+
+export function receiptKey(secret: string): Buffer {
+  return deriveKey(secret, 'slip/publish-receipts/v1');
+}
+
+export function verifiedToken(key: Buffer, owner: string, id: string, sealed: Buffer, digest: Buffer) {
+  const token = openToken(key, owner + ':' + id, sealed);
+  if (!tokenDigest(token).equals(digest)) throw Error('Inconsistent link');
+  return token;
+}

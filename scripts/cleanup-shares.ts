@@ -1,0 +1,35 @@
+import postgres from 'postgres';
+import { logFailure } from '../src/lib/server/log.ts';
+
+async function cleanup() {
+  const { DATABASE_URL, SLIP_PUBLISH_WINDOW_SECONDS = '600' } = process.env;
+  const seconds = Number(SLIP_PUBLISH_WINDOW_SECONDS);
+  if (!DATABASE_URL || !Number.isSafeInteger(seconds) || seconds < 1) throw Error('Missing configuration');
+  const sql = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
+  try {
+    let count = 0;
+    while (
+      await sql.begin(async (tx) => {
+        const [row] = await tx`select id from slip.shares where deleted_at is not null
+        order by deleted_at limit 1 for update skip locked`;
+        if (!row) return false;
+        await tx`delete from slip.publish_receipts where share_id=${row.id}`;
+        await tx`delete from slip.links where share_id=${row.id}`;
+        await tx`delete from slip.versions where share_id=${row.id}`;
+        await tx`delete from slip.shares where id=${row.id} and deleted_at is not null`;
+        return true;
+      })
+    )
+      count++;
+    const events = await sql`delete from slip.publish_events where created_at <=
+      statement_timestamp() - make_interval(secs=>${seconds})`;
+    console.log('Removed %d shares and %d expired publish events', count, events.count);
+  } finally {
+    await sql.end();
+  }
+}
+
+cleanup().catch((error) => {
+  logFailure('cleanup', error);
+  process.exitCode = 1;
+});

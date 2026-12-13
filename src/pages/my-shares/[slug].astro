@@ -1,0 +1,41 @@
+---
+import Page from '../../layouts/Page.astro';
+import Access from '../../components/Access.astro';
+import LocalDate from '../../components/Date.astro';
+import Reader from '../../components/Reader.astro';
+import Missing from '../../components/Missing.astro';
+import { accessLabel, history, ownedNote } from '../../lib/server/ownership.ts';
+
+const owner = Astro.locals.viewer?.id;
+const note = await ownedNote(owner, Astro.params.slug ?? '', Astro.url.searchParams.get('version'));
+const versions = owner && note ? await history(owner,note) : [];
+if (!note) Astro.response.status = 404;
+---
+<Page title={note ? 'History · Slip' : 'Nothing to read here · Slip'} share>
+  {!note ? <Missing /> :
+    <section class="management" id="history" data-owner={owner} data-share={note.id} data-slug={note.slug}
+      data-base={note.current} data-selected={note.version} data-revision={note.revision}>
+      <nav class="row"><a href="/my-shares">My shares</a><a href={`/share/${note.slug}/edit`}>Edit</a></nav>
+      <h1>{note.slug}</h1>
+      <p>{accessLabel(note)}{!note.enabled && ' · Reader access off'}</p>
+      <details open>
+        <summary>History · {note.current}</summary>
+        <nav class="versions">
+          {versions.map(v => (
+            <a href={'?version='+v.number} aria-current={v.number === note.version ? 'page' : undefined}>
+              Version {v.number} · {v.format === 'plain' ? 'Plain text' : 'Markdown'} · <LocalDate value={v.date} />
+            </a>
+          ))}
+        </nav>
+      </details>
+      <Reader note={note} preview enabled={note.enabled} />
+      <button type="button" class="quiet" id="restore" hidden></button>
+      <p id="feedback" role="alert"></p>
+      <a id="review" href={Astro.url.pathname} hidden>Review latest version</a>
+      <form id="reauth" class="row" hidden method="post"><input class="field" id="email" type="email" aria-label="Email" required /><button class="primary" type="submit">Send sign-in link</button></form>
+      <Access note={note} />
+    </section>}
+</Page>
+<script>
+  import '../../scripts/history.ts';
+</script>

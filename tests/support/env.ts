@@ -1,7 +1,7 @@
 // Settings that scripts/verify.ts passes to the E2E tests, read once per worker.
 function read(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set. Run the E2E tests with \`npm run verify:01\`.`);
+  if (!value) throw new Error(`${name} is not set. Run the E2E tests with \`npm run verify:01\` or \`npm run verify:02\`.`);
   return value;
 }
 

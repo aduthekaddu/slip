@@ -26,6 +26,8 @@ export function parseBackup(value: string | null): Backup | null {
     if (entry.seen !== undefined && typeof entry.seen !== 'string') return null;
     if (typeof draft.key !== 'string' || typeof draft.source !== 'string' || typeof draft.slug !== 'string') return null;
     if (typeof draft.savedAt !== 'number') return null;
+    if (draft.format === undefined) draft.format = 'plain';
+    if (draft.format !== 'plain' && draft.format !== 'markdown') return null;
     return entry as Backup;
   } catch {
     return null;

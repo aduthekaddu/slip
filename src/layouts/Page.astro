@@ -32,6 +32,10 @@ const { title, share = false } = Astro.props;
     <title>{title}</title>
   </head>
   <body>
+    {share && <script is:inline>
+      addEventListener("pagehide", event => { if (event.persisted) document.documentElement.hidden = true });
+      addEventListener("pageshow", event => { if (event.persisted) location.reload() });
+    </script>}
     <Masthead />
     <main><slot /></main>
   </body>

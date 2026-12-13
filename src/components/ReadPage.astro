@@ -1,0 +1,12 @@
+---
+import Page from '../layouts/Page.astro';
+import Reader from './Reader.astro';
+import Missing from './Missing.astro';
+import type { ShortNote } from '../lib/server/read.ts';
+
+interface Props { note: ShortNote | null }
+const { note } = Astro.props;
+---
+<Page title={note ? 'A note on Slip' : 'Nothing to read here · Slip'} share>
+  {note ? <Reader note={note} editPath={note.owner ? `/share/${note.slug}/edit` : undefined} /> : <Missing />}
+</Page>

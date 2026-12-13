@@ -1,15 +1,8 @@
 ---
-import Missing from '../../../components/Missing.astro';
-import Reader from '../../../components/Reader.astro';
-import Page from '../../../layouts/Page.astro';
-import { readShortNote } from '../../../lib/server/read.ts';
-import { markShareResponse } from '../../../lib/server/share-response.ts';
+import ReadPage from '../../../components/ReadPage.astro';
+import { address, readVersion } from '../../../lib/server/read.ts';
 
-const note = await readShortNote(Astro.params.slug ?? '', Astro.locals.viewer?.id ?? null);
-markShareResponse(Astro.response.headers);
+const note = await readVersion(address(Astro.params), Astro.params.number, Astro.locals.viewer?.id ?? null);
 if (!note) Astro.response.status = 404;
 ---
-
-<Page title={note ? 'A note on Slip' : 'Nothing to read here · Slip'} share>
-  {note ? <Reader note={note} editPath={note.owner ? `/share/${note.slug}/edit` : undefined} /> : <Missing />}
-</Page>
+<ReadPage note={note} />

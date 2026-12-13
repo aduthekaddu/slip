@@ -1,15 +1,16 @@
 // Drafts live in IndexedDB: database `slip`, store `drafts`, one record per draft slot.
-import type { PublishPayload, Visibility } from '../lib/rules.ts';
+import { samePayload, type Format, type RestoreRequest, type PublishPayload, type Visibility } from '../lib/rules.ts';
 
 export type DraftKey = 'new' | `share:${string}`;
 
 export type Draft = {
   key: DraftKey;
   source: string;
+  format?: Format;
   slug: string; // raw Short URL field text, used only by 'new'
   visibility: Visibility; // used only by 'new'
   base: number | null; // the version this text is based on; null for 'new'
-  pending: { requestId: string; payload: PublishPayload } | null;
+  pending: { requestId: string; payload: PublishPayload; expectedAccount?: string } | null;
   validated?: boolean;
   savedAt: number;
 };
@@ -62,7 +63,7 @@ function readStarterDraft(): string | null {
 }
 
 export function newDraft(source: string, slug: string, visibility: Visibility): Draft {
-  return { key: 'new', source, slug, visibility, base: null, pending: null, savedAt: Date.now() };
+  return { key: 'new', format: 'plain', source, slug, visibility, base: null, pending: null, savedAt: Date.now() };
 }
 
 // Reads the new-note draft. On first use, imports the starter's localStorage draft and
@@ -109,19 +110,41 @@ export async function loadEditDraft(shareId: string): Promise<Draft | null> {
 
 // Acknowledge only this request, never another tab's pending work. With no
 // unsent changes the next visit reads the latest server version.
-export async function settlePublish(key: DraftKey, requestId: string, version: number): Promise<void> {
+export async function settlePublish(key: DraftKey, request: NonNullable<Draft['pending']>, version: number): Promise<void> {
   const db = await open();
   const transaction = db.transaction(store, 'readwrite');
   const done = committed(transaction);
   const drafts = transaction.objectStore(store);
   const current = (await result(drafts.get(key))) as Draft | undefined;
-  if (current?.pending?.requestId === requestId) {
+  if (current?.pending?.requestId === request.requestId &&
+      current.pending.expectedAccount === request.expectedAccount && samePayload(current.pending.payload, request.payload)) {
     const { payload } = current.pending;
-    const unchanged = current.source === payload.source && (payload.kind === 'edit'
+    const unchanged = (current.format ?? 'plain') === (payload.format ?? 'plain') && current.source === payload.source && (payload.kind === 'edit'
       ? current.base === payload.base
       : current.slug === payload.slug && current.visibility === payload.visibility);
     if (unchanged) drafts.delete(key);
-    else drafts.put({ ...current, pending: null, base: payload.kind === 'edit' ? version : null });
+    else drafts.put({ ...current, pending: null, base: payload.kind === 'edit' && current.base === payload.base ? version : current.base });
   }
   await done;
+}
+
+// Restores use their own slot so previewing history never settles or rebases an editor.
+
+export async function restoreSlot(owner: string, share: string, action?: RestoreRequest | string) {
+  const key = 'restore:' + owner + ':' + share;
+  const db = await open();
+  const tx = db.transaction(store, 'readwrite');
+  const done = committed(tx);
+  const drafts = tx.objectStore(store);
+  const current = await result(drafts.get(key)) as {request: RestoreRequest} | undefined;
+  let pending = current?.request;
+  if (typeof action === 'string' && pending?.requestId === action) {
+    drafts.delete(key);
+    pending = undefined;
+  } else if (typeof action === 'object' && !pending) {
+    drafts.put({key, request: action});
+    pending = action;
+  }
+  await done;
+  return pending;
 }

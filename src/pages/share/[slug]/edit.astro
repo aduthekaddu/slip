@@ -2,10 +2,10 @@
 import Composer from '../../../components/Composer.astro';
 import Missing from '../../../components/Missing.astro';
 import Page from '../../../layouts/Page.astro';
-import { readShortNote } from '../../../lib/server/read.ts';
+import { ownedNote } from '../../../lib/server/ownership.ts';
 import { markShareResponse } from '../../../lib/server/share-response.ts';
 
-const note = await readShortNote(Astro.params.slug ?? '', Astro.locals.viewer?.id ?? null, true);
+const note = await ownedNote(Astro.locals.viewer?.id, Astro.params.slug ?? '');
 markShareResponse(Astro.response.headers);
 if (!note) Astro.response.status = 404;
 ---

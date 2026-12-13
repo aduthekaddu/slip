@@ -1,6 +1,6 @@
 ---
 name: verify-slip
-description: Verify Slip’s browser editor, email sign-in, publishing, readers and owner edits with Chromium and disposable local Supabase. Use for slice 01 changes and CI failures.
+description: Verify Slip’s browser editor, email sign-in, publishing, readers and owner edits with Chromium and disposable local Supabase. Use for slices 01 and 02 including Markdown, owner history, access, upgrade, cleanup and CI failures.
 ---
 
 # Verify Slip
@@ -17,10 +17,11 @@ npm ci
 npx playwright install chromium
 npm run check
 npm run verify:01
+npm run verify:02
 ```
 
 On fresh Ubuntu runners use `npx playwright install --with-deps chromium`.
-The last command builds the server, applies migrations to an empty stack,
+Each verification command builds the server, migrates a disposable stack,
 sets up Auth and Mailpit, generates local settings and starts Slip on a free
 loopback port. No .env or manual seed is needed. Cases create their own data.
 Require all three preflight checks before trusting browser results.
@@ -34,7 +35,7 @@ If anything looks wrong, set `REPORT` to the absolute path printed after
 node .agents/skills/verify-slip/doctor.mjs "$REPORT"
 ```
 
-This checks the completed run. The runner itself probes the editor, database
+Check each printed path separately. Add the expected slice number as a second argument to require its entire suite, as in CI. Doctor compares the command, selected cases, test counts, checks, upgrade steps, observations, cleanup and revision. Update its counts when adding tests to a case. The runner itself probes the editor, database
 and test inbox before Playwright starts. The email round trip proves sign-in.
 Disclose local edits if dirty. Rerun after fixing the first failed step.
 
@@ -48,7 +49,7 @@ Use the existing specs for fresh reader contexts and database assertions.
 
 ## Evidence
 
-Keep the printed `slip-verify-01-*/report.json` under the system temp directory.
+Keep the printed `slip-verify-NN-*/report.json` under the system temp directory.
 Record command, revision, exit status and each test’s expected and observed
 actions and results, including persisted versions and reader responses.
 Require exit 0, all selected tests passed, clean scan and complete cleanup.
@@ -65,5 +66,5 @@ Preserve the report and check that it still opens after teardown.
 
 ## Helpers
 
-`npm run verify:01` calls `scripts/verify.ts`. It supplies the settings required
-by `playwright.config.ts`. Run every case through this command.
+Both verification commands call `scripts/verify.ts`. It supplies the settings required
+by `playwright.config.ts`. Run every case through its slice command. The runner invokes the offline upgrade with its own temporary database and secret.
