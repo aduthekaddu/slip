@@ -153,6 +153,11 @@ export async function loadEditDraft(shareId: string): Promise<Draft | null> {
   return (await result(request)) ?? null;
 }
 
+// Source already captures placement. Drafts can list files in insertion order.
+function bySlot(images: Attachment[] = []) {
+  return JSON.stringify(images.toSorted((a, b) => a.slot - b.slot));
+}
+
 // Acknowledge only this request, never another tab's pending work. With no
 // unsent changes the next visit reads the latest server version.
 export async function settlePublish(
@@ -172,7 +177,7 @@ export async function settlePublish(
   ) {
     const { payload } = current.pending;
     const unchanged =
-      JSON.stringify(current.images ?? []) === JSON.stringify(payload.images ?? []) &&
+      bySlot(current.images) === bySlot(payload.images) &&
       (current.format ?? 'plain') === (payload.format ?? 'plain') &&
       current.source === payload.source &&
       (payload.kind === 'edit'

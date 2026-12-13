@@ -149,6 +149,14 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
     checks.add(task);
     return item;
   }
+  function reconcile() {
+    const refs = references();
+    items = items.filter((item) => {
+      const ref = refs.find((r) => r.slot === item.slot);
+      if (ref) item.alt = ref.alt;
+      return ref || note.value.includes('slip:' + item.slot);
+    });
+  }
   function insert(files: File[], text = '') {
     if (!files.length || note.readOnly) return;
     const used = new Set([...items, ...references()].map((m) => m.slot));
@@ -161,6 +169,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
       text += marker(item);
     }
     note.setRangeText(text, note.selectionStart, note.selectionEnd, 'end');
+    reconcile();
     paint();
     changed();
     note.focus({ preventScroll: true });
@@ -179,13 +188,8 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
   });
   note.addEventListener('input', () => {
     if (!items.length) return;
-    const refs = references();
     const before = items.length;
-    items = items.filter((item) => {
-      const ref = refs.find((r) => r.slot === item.slot);
-      if (ref) item.alt = ref.alt;
-      return ref || note.value.includes('slip:' + item.slot);
-    });
+    reconcile();
     if (before !== items.length) paint();
     else refresh();
   });
