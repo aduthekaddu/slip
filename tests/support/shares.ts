@@ -79,3 +79,13 @@ export async function authenticate(page: Page, email: string, previous = 0) {
 }
 
 export const markdown = (page:Page) => page.getByRole('checkbox',{name:'Render as Markdown'});
+
+export async function twoVersions(page:Page, visibility='link') {
+  const slug=randomUUID(), first=secret(), latest=secret();
+  const create={kind:'create',visibility,slug,format:'markdown',source:first,requestId:randomUUID()};
+  const {shareId,url}=await post(page,create);
+  const edit={kind:'edit',shareId,base:1,source:latest,format:'plain',requestId:randomUUID()};
+  await post(page,edit);
+  const restore={kind:'restore',shareId,base:2,fromVersion:1,requestId:randomUUID()};
+  return {slug,first,latest,shareId,url,create,edit,restore,path:'/my-shares/'+slug+'?version=1'};
+}
