@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import postgres from 'postgres';
 import { secureOrigin } from './loopback.ts';
 import { storage, setup, bucket } from './bucket.ts';
-import { seedLegacy } from '../tests/support/upgrade.ts';
+import { seedLegacy, seedMarkdown } from '../tests/support/upgrade.ts';
 
 type Secret = { category: string; value: string };
 type Check = { name: string; ok: boolean; durationMs: number; detail: string };
@@ -232,7 +232,7 @@ function escapeHtml(text: string): string {
 
 // A recorded value can surface raw, JSON-escaped, HTML-escaped, or URL-encoded.
 function forms(value: string): string[] {
-  const all = [value, JSON.stringify(value).slice(1, -1), escapeHtml(value), encodeURIComponent(value)];
+  const all = [value, JSON.stringify(value).slice(1, -1), escapeHtml(value), encodeURIComponent(value),encodeURIComponent(encodeURIComponent(value)),new URLSearchParams({q:value}).toString().slice(2)];
   return [...new Set(all)].filter((form) => form.length >= minSecretLength);
 }
 
@@ -419,6 +419,7 @@ async function checkStackPorts(): Promise<void> {
 }
 
 const legacy = () => state.slice === '02' && state.cases.includes('upgrade-01');
+const upgrading = () => state.slice === '03' && state.cases.includes('upgrade-02');
 const original = ['20261211164142_publish_text.sql','20261212120000_publish_receipts.sql'];
 
 async function startStack(origin: string): Promise<string> {
@@ -436,7 +437,7 @@ async function startStack(origin: string): Promise<string> {
   await writeFile(join(state.stackDir, 'supabase/config.json'), `${JSON.stringify(config, null, 2)}\n`);
   if (existsSync(join(repo, 'supabase/migrations'))) {
     await cp(join(repo, 'supabase/migrations'), join(state.stackDir, 'supabase/migrations'), {
-      recursive: true, filter: path => !legacy() || !path.endsWith('.sql') || original.includes(basename(path)),
+      recursive: true, filter: path => (!legacy() && !upgrading()) || !path.endsWith('.sql') || original.includes(basename(path)) || (upgrading() && basename(path)==='20261213010000_markdown_and_my_shares.sql'),
     });
   }
 
@@ -497,6 +498,7 @@ async function startApp(origin: string, port: number, stack: Stack): Promise<str
     SUPABASE_URL: stack.apiUrl,
     SLIP_STORAGE_KEY:stack.storageKey,
     SLIP_UNLOCK_LIMIT:'2',
+    SLIP_UPLOAD_LIMIT:'14',
     SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     DATABASE_URL: stack.dbUrl,
     SLIP_SECRET: secret,
@@ -633,12 +635,24 @@ async function execute(): Promise<void> {
       return 'Server upgrade completed';
     }))) return;
   }
+  if(upgrading() && !(await step('migrate 02',async()=>{
+    const fixture=await seedMarkdown(stack,stack.storageKey!,state.secret);
+    for(const value of [fixture.token,fixture.email,fixture.pending.source,fixture.edit.source]){
+      state.credentials.push({category:'legacy fixture',value});
+    }
+    state.fixture=JSON.stringify(fixture);
+    await cp(join(repo,'supabase/migrations'),join(state.stackDir,'supabase/migrations'),{recursive:true});
+    const result=await supabase(['migration','up','--local','--workdir',state.stackDir],120_000);
+    if(result.code!==0)throw Error('Local migration failed');
+    return 'Migrated 02 link, Markdown, quota and receipts';
+  }))) return;
   if (!(await step('app', () => startApp(origin, port, stack)))) return;
   await runPreflight(origin, stack);
   if(state.secure && stack.storageKey){
     const key=stack.storageKey;
     await step('private Storage',async()=>{
       if(!stack.apiUrl.startsWith('http://127.0.0.1:'))throw Error('Local stack required');
+      await setup(stack.apiUrl,key);
       const files=await setup(stack.apiUrl,key);
       const sample=randomBytes(32),path='probe/'+randomBytes(16).toString('hex');
       if((await files.upload(path,sample,{contentType:'image/png'})).error)throw Error('Upload failed');

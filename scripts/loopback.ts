@@ -1,35 +1,110 @@
-import {execFileSync} from 'node:child_process';
-import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {join} from 'node:path';
-import {createServer} from 'node:https';
-import {request} from 'node:http';
-import {getCACertificates,setDefaultCACertificates} from 'node:tls';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createServer } from 'node:https';
+import { request } from 'node:http';
+import { getCACertificates, setDefaultCACertificates } from 'node:tls';
 
-export async function secureOrigin(home:string, port:number) {
- const ca=join(home,'ca.crt');
- const run=(...args:string[])=>execFileSync('openssl',args,{cwd:home,stdio:'ignore'});
- run('req','-new','-newkey','rsa:2048','-nodes','-x509','-days','1','-subj','/CN=Slip test CA','-addext','basicConstraints=critical,CA:TRUE','-keyout','ca.key','-out',ca);
- run('req','-new','-newkey','rsa:2048','-nodes','-subj','/CN=127.0.0.1','-keyout','server.key','-out','server.csr');
- writeFileSync(join(home,'extensions'),'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n');
- run('x509','-req','-in','server.csr','-CA',ca,'-CAkey','ca.key','-CAcreateserial','-days','1','-out','server.crt','-extfile','extensions');
- setDefaultCACertificates([...getCACertificates('default'),readFileSync(ca,'utf8')]);
- for(const dir of ['.pki','.local/share/pki']){
-  const db=join(home,dir,'nssdb');
-  mkdirSync(db,{recursive:true});
-  execFileSync('certutil',['-N','--empty-password','-d','sql:'+db]);
-  execFileSync('certutil',['-A','-d','sql:'+db,'-n','Slip','-t','C,,','-i',ca]);
- }
- const server=createServer({key:readFileSync(join(home,'server.key')),cert:readFileSync(join(home,'server.crt'))},(req,res)=>{
-   const upstream=request({hostname:'127.0.0.1',port,path:req.url,method:req.method,headers:{...req.headers,'x-forwarded-proto':'https'}}, reply=>{
-     res.writeHead(reply.statusCode!,reply.headers);
-     reply.pipe(res);
-   });
-   upstream.on('error',()=>res.writeHead(502).end());
-   req.pipe(upstream);
- });
- await new Promise<void>((resolve,reject)=>{server.on('error',reject);server.listen(0,'127.0.0.1',resolve)});
- const address=server.address();
- if(!address || typeof address==='string') throw Error('HTTPS listener unavailable');
- return {origin:'https://127.0.0.1:'+address.port,env:{HOME:home,XDG_DATA_HOME:join(home,'.local/share'),NODE_EXTRA_CA_CERTS:ca},
- stop:()=>new Promise<void>(resolve=>{server.close(()=>resolve());server.closeAllConnections()})};
+export async function secureOrigin(home: string, port: number) {
+  const ca = join(home, 'ca.crt');
+  const run = (...args: string[]) => execFileSync('openssl', args, { cwd: home, stdio: 'ignore' });
+  run(
+    'req',
+    '-new',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-x509',
+    '-days',
+    '1',
+    '-subj',
+    '/CN=Slip test CA',
+    '-addext',
+    'basicConstraints=critical,CA:TRUE',
+    '-keyout',
+    'ca.key',
+    '-out',
+    ca,
+  );
+  run(
+    'req',
+    '-new',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-subj',
+    '/CN=127.0.0.1',
+    '-keyout',
+    'server.key',
+    '-out',
+    'server.csr',
+  );
+  writeFileSync(join(home, 'extensions'), 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n');
+  run(
+    'x509',
+    '-req',
+    '-in',
+    'server.csr',
+    '-CA',
+    ca,
+    '-CAkey',
+    'ca.key',
+    '-CAcreateserial',
+    '-days',
+    '1',
+    '-out',
+    'server.crt',
+    '-extfile',
+    'extensions',
+  );
+  setDefaultCACertificates([...getCACertificates('default'), readFileSync(ca, 'utf8')]);
+  for (const dir of ['.pki', '.local/share/pki']) {
+    const db = join(home, dir, 'nssdb');
+    mkdirSync(db, { recursive: true });
+    execFileSync('certutil', ['-N', '--empty-password', '-d', 'sql:' + db]);
+    execFileSync('certutil', ['-A', '-d', 'sql:' + db, '-n', 'Slip', '-t', 'C,,', '-i', ca]);
+  }
+  const server = createServer(
+    { key: readFileSync(join(home, 'server.key')), cert: readFileSync(join(home, 'server.crt')) },
+    (req, res) => {
+      const upstream = request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path: req.url,
+          method: req.method,
+          headers: { ...req.headers, 'x-forwarded-proto': 'https' },
+        },
+        (reply) => {
+          res.writeHead(reply.statusCode!, reply.headers);
+          reply.pipe(res);
+        },
+      );
+      upstream.on('error', () => res.writeHead(502).end());
+      req.pipe(upstream);
+    },
+  );
+  await new Promise<void>((resolve, reject) => {
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('HTTPS listener unavailable');
+  return {
+    origin: 'https://127.0.0.1:' + address.port,
+    env: {
+      PLAYWRIGHT_BROWSERS_PATH:
+        process.env.PLAYWRIGHT_BROWSERS_PATH ??
+        join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'ms-playwright'),
+      HOME: home,
+      XDG_DATA_HOME: join(home, '.local/share'),
+      NODE_EXTRA_CA_CERTS: ca,
+    },
+    stop: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
 }
