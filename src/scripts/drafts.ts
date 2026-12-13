@@ -127,3 +127,25 @@ export async function settlePublish(key: DraftKey, request: NonNullable<Draft['p
   }
   await done;
 }
+
+// Restores use their own slot so previewing history never settles or rebases an editor.
+import type { RestoreRequest } from '../lib/rules.ts';
+
+export async function restoreSlot(owner: string, share: string, action?: RestoreRequest | string) {
+  const key = 'restore:' + owner + ':' + share;
+  const db = await open();
+  const tx = db.transaction(store, 'readwrite');
+  const done = committed(tx);
+  const drafts = tx.objectStore(store);
+  const current = await result(drafts.get(key)) as {request: RestoreRequest} | undefined;
+  let pending = current?.request;
+  if (typeof action === 'string' && pending?.requestId === action) {
+    drafts.delete(key);
+    pending = undefined;
+  } else if (typeof action === 'object' && !pending) {
+    drafts.put({key, request: action});
+    pending = action;
+  }
+  await done;
+  return pending;
+}

@@ -426,3 +426,17 @@ input:not([type='radio'], [type='checkbox']) {
 .snippet .copy { position: absolute; top: 0; right: 1rem; font-family: system-ui, sans-serif; }
 .js .snippet { padding-top: 2.75rem; }
 .snippet pre { overflow: auto; margin: 0; white-space: pre; }
+
+.management { display: grid; gap: 1rem; padding-bottom: 4rem; overflow-wrap: anywhere; }
+.management > * { min-width: 0; }
+.management h1 { font: bold 1.8rem var(--serif); }
+.management button { justify-self: start; }
+.management a, .management summary { color: var(--accent); }
+.share-row { display: flex; gap: 1rem; align-items: center; padding: 1rem 0; border-top: 1px solid var(--line); }
+.share-row div { flex: 1; min-width: 0; }
+.share-row p { color: var(--muted); font-size: 0.9rem; }
+.versions { display: grid; max-height: 12rem; overflow: auto; padding: 0.4rem; }
+.versions a { padding: 0.6rem; }
+.versions [aria-current] { background: var(--tint); }
+#feedback { color: var(--error); }
+.reader #announce { color: var(--muted); font-size: 0.9rem; }

@@ -1,0 +1,39 @@
+---
+import Page from '../../layouts/Page.astro';
+import LocalDate from '../../components/Date.astro';
+import LibrarySignIn from '../../components/LibrarySignIn.astro';
+import { library, accessLabel } from '../../lib/server/ownership.ts';
+import { versionNumber } from '../../lib/server/read.ts';
+
+const viewer = Astro.locals.viewer;
+const q = (Astro.url.searchParams.get('q') ?? '').toLowerCase();
+const page = versionNumber(Astro.url.searchParams.get('page') ?? '') ?? 1;
+const link = (n:number) => '?' + new URLSearchParams({q,page:String(n)});
+const result = viewer && await library(viewer.id, q, page);
+---
+<Page title="My shares · Slip" share>
+  <section class="management">
+    <h1>My shares</h1>
+    {!result ? <LibrarySignIn /> : <>
+      <form class="row" method="get">
+        <input class="field" type="search" aria-label="Search by short URL" placeholder="Search by short URL" name="q" value={q} />
+        <button type="submit" class="quiet">Search</button>
+      </form>
+      {!result.shares.length && <p>{q || page > 1 ? 'No matches' : 'No shares yet. '} <a href="/">Write a note</a></p>}
+      {result.shares.map(share => (
+        <div class="share-row">
+          <div>
+            <strong>{share.slug}</strong>
+            <p><LocalDate value={share.date}/> · {accessLabel(share)}</p>
+          </div>
+          <a href={`/share/${share.slug}/edit`}>Edit</a>
+          <a href={`/my-shares/${share.slug}`}>History</a>
+        </div>
+      ))}
+      <nav class="row">
+        {page > 1 && <a href={link(page-1)}>Previous</a>}
+        {result.more && <a href={link(page+1)}>Next</a>}
+      </nav>
+    </>}
+  </section>
+</Page>

@@ -1,9 +1,10 @@
 ---
-import type { ShortNote } from '../lib/server/read.ts';
+import type { OwnedNote } from '../lib/server/ownership.ts';
 import CopyButton from './CopyButton.astro';
 
-interface Props { edit?: ShortNote; }
+interface Props { edit?: OwnedNote; }
 const { edit } = Astro.props;
+const back = edit && (edit.enabled ? '/share/' : '/my-shares/') + edit.slug;
 const signedIn = Astro.locals.viewer !== null;
 // HTML discards the first newline after <textarea>. Supply it ourselves
 // so an edit preserves even a note that starts with a blank line.
@@ -37,8 +38,8 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 
   {edit && (
     <div id="editing" class="editing">
-      <p>Editing <a href={`/share/${edit.slug}`}>/share/{edit.slug}</a> · Version {edit.version}</p>
-      <a class="quiet" href={`/share/${edit.slug}`}>Cancel</a>
+      <p>Editing <a href={back}>/share/{edit.slug}</a> · Version {edit.version}{!edit.enabled && ' · Reader access off'}</p>
+      <a class="quiet" href={back}>Cancel</a>
     </div>
   )}
 
@@ -123,7 +124,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       </div>
     </div>
     <p class="error" id="alert" role="alert"></p>
-    {edit && <a id="review" href={`/share/${edit.slug}`} target="_blank" rel="noopener" hidden>Review latest version</a>}
+    {edit && <a id="review" href={back} target="_blank" rel="noopener" hidden>Review latest version</a>}
     <p class="vh" id="announce" aria-live="polite"></p>
   </div>
 </form>

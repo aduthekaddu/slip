@@ -1,0 +1,26 @@
+---
+const failed = Astro.url.searchParams.has('signin');
+---
+<form id="library-signin" class="management" method="post">
+  <p>Sign in to manage your shares. Open the email in this browser.</p>
+  <label for="email">Email</label>
+  <div class="row">
+    <input class="field" id="email" type="email" autocomplete="email" required />
+    <button type="submit" class="primary">Send sign-in link</button>
+  </div>
+  <p id="sign-status" role="status">{failed && 'This link didn’t work here. Request another in this browser.'}</p>
+</form>
+<script>
+  import { sendSignInLink } from '../scripts/sign-in.ts';
+  import { element } from '../scripts/dom.ts';
+  const form = element('library-signin', HTMLFormElement);
+  const email = element('email', HTMLInputElement);
+  const submit = form.querySelector('button')!;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    const result = await sendSignInLink(email.value.trim(), '/my-shares');
+    element('sign-status', HTMLElement).textContent = result.ok ? 'Check your inbox. Open the link here.' : result.message;
+    submit.disabled = false;
+  });
+</script>

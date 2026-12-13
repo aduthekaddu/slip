@@ -1,77 +1,39 @@
 ---
-import type { SharedNote } from '../lib/server/read.ts';
+import type { ShortNote } from '../lib/server/read.ts';
 import Markdown from './Markdown.astro';
 import { parseMarkdown } from '../lib/server/markdown.ts';
 import CopyButton from './CopyButton.astro';
 
 interface Props {
-  note: SharedNote;
+  note: ShortNote;
   editPath?: string;
+  preview?: boolean;
+  enabled?: boolean;
 }
 
-const { note, editPath } = Astro.props;
-const published = note.publishedAt.toISOString();
-// The server doesn't know the reader's time zone. Start with UTC, and the script below
-// rewrites the date in the reader's own zone before most readers notice.
-const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(note.publishedAt);
+import LocalDate from './Date.astro';
+const { note, editPath, preview = false, enabled = true } = Astro.props;
+const recover = preview || (note.visibility === 'link' && Astro.params.slug);
 ---
-
-<article class="reader" data-version={note.version}>
-  <div class="tools">
+<article class="reader" data-version={note.version} data-share={recover ? note.id : undefined}
+         data-preview={preview ? '/share/' + note.slug : undefined}>
+  {enabled && <div class={preview ? 'row' : 'tools'}>
     {editPath && <a class="quiet" href={editPath}>Edit</a>}
     <CopyButton id="copy-note" pending />
-  </div>
+  </div>}
   <div class:list={['note', {markdown: note.format === 'markdown'}]} id="reader-note">{note.format === 'markdown'
     ? <Markdown nodes={parseMarkdown(note.source)} /> : note.source}</div>
-  <p class="metadata">Version {note.version} · <time datetime={published}>{shown}</time>
-    <a id="raw" hidden>Raw</a>
-    <button id="pin" type="button" hidden>Copy version link</button>
-    <noscript>Append /raw to the address to read the source.</noscript>
+  <p class="metadata">Version {note.version} · <LocalDate value={note.publishedAt} />
+    {enabled && <>
+      <a id="raw" hidden>Raw</a>
+      <button id="pin" type="button" hidden>Copy version link</button>
+      <noscript>Append /raw to the reader address to read the source.</noscript>
+    </>}
   </p>
-  <p class="colophon">Slip is a quiet place to write a note and share it with a link. <a href="/">Write your own note</a></p>
-  <p id="announce" class="vh" role="status"></p>
+  <textarea id="manual-copy" aria-label="Source to copy" readonly hidden></textarea>
+  <p id="announce" role="status"></p>
+  {!preview && <p class="colophon">Slip is a quiet place to write a note and share it with a link. <a href="/">Write your own note</a></p>}
 </article>
-
 <script>
-  import { copyText } from '../scripts/clipboard.ts';
-  import { element } from '../scripts/dom.ts';
-
-  const button = element('copy-note', HTMLButtonElement);
-  const article = button.closest('article')!;
-  const pin = element('pin', HTMLButtonElement);
-  const raw = element('raw', HTMLAnchorElement);
-  const path = location.pathname.replace(/\/$/, '');
-  const selected = path.replace(/\/v\/\d+$/, '') + '/v/' + article.dataset.version;
-  const announce = (message: string) => { element('announce', HTMLElement).textContent = message; };
-  raw.href = path + '/raw';
-  raw.hidden = pin.hidden = false;
-  delete button.dataset.pending;
-  pin.addEventListener('click', () => copyText(location.origin + selected, pin, announce));
-  button.addEventListener('click', async () => {
-    try {
-      const response = await fetch(selected + '/raw', { redirect: 'error' });
-      if (!response.ok) throw Error();
-      const source = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer());
-      await copyText(source, button, announce);
-    } catch {
-      announce('Couldn’t load this version to copy.');
-    }
-  });
-
-  for (const copy of article.querySelectorAll<HTMLButtonElement>('.snippet button')) {
-    const code = copy.parentElement!.querySelector('code')!;
-    copy.hidden = false;
-    copy.addEventListener('click', async () => {
-      if (!(await copyText(code.textContent ?? '', copy, announce))) {
-        window.getSelection()?.selectAllChildren(code);
-      }
-    });
-  }
-
-  const time = document.querySelector('time[datetime]');
-  const when = time ? new Date(time.getAttribute('datetime') ?? '') : null;
-  if (time && when && !Number.isNaN(when.getTime())) {
-    time.textContent = new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(when);
-    time.setAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(when));
-  }
+  import '../scripts/reader.ts';
 </script>

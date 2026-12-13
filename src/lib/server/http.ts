@@ -39,3 +39,8 @@ export function safeNext(value: unknown): string {
   if (/[\u0000-\u001f\u007f]/.test(value)) return '/';
   return value;
 }
+
+export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function positiveInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 2147483647;
+}
