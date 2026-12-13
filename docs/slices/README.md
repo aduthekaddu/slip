@@ -6,11 +6,12 @@ Follow the [spec's build order](../../SPEC.md#build-order). Use one pull request
 | --- | --- | --- |
 | [01. Sign in and publish text](01-publish-text.md) | Starter | `npm run verify:01` covers plain text, sign-in, publishing and retries. |
 | [02. Markdown, versions and My shares](02-markdown-and-my-shares.md) | 01 | `npm run verify:02` covers text readers, raw source, owner history, restore and access changes. Keep 01 passing. |
-| [03. Private invitations, link passwords and screenshots](03-private-links-and-screenshots.md) | 02 | Add `npm run verify:03` for verified recipients, browser unlocks, screenshot recovery, cleanup and the full read matrix. Keep 01 and 02 passing. |
+| [03. Private invitations, link passwords and screenshots](03-private-links-and-screenshots.md) | 02 | `npm run verify:03` covers verified recipients, browser unlocks, screenshot recovery, cleanup and the full read matrix. Keep 01 and 02 passing. |
+| [04. Release readiness](04-release-readiness.md) | 03 | Plan for `npm run verify:release` to run 01 through 03, then check public share reporting, the standalone build, request limits, headers, logs and local performance. |
 
 ## Earlier release checklists
 
-The original eight checklists below split the work differently. Their numbers, dependencies and commands describe that earlier breakdown. Use the table above for the current PR and command. Step 02 takes the text work from checklists 02–05. Step 03 covers the screenshot, Storage, HTTPS and identity probes in the original 02, the image cases throughout and the remaining access checks. Keep the release checklist for final verification.
+The original eight checklists below split the work differently. Their numbers, dependencies and commands describe that earlier breakdown. Use the table above for the current PR and command. Step 02 takes the text work from checklists 02–05. Step 03 covers the screenshot, Storage, HTTPS and identity probes in the original 02, the image cases throughout and the remaining access checks. Step 04 covers checklist 08.
 
 | Checklist | Original dependency | Result |
 | --- | --- | --- |
@@ -31,7 +32,7 @@ Use the browser for user flows and real HTTP responses for route checks. Inspect
 
 ## Spec coverage
 
-Use [SPEC.md](../../SPEC.md#release-checks) for acceptance. The table identifies the first build step for each proof. Repeat them for [release](08-release.md).
+Use [SPEC.md](../../SPEC.md#release-checks) for acceptance. The table identifies the first build step for each proof. Repeat them for [release](04-release-readiness.md).
 
 | Release check | First proof |
 | --- | --- |
@@ -44,3 +45,4 @@ Use [SPEC.md](../../SPEC.md#release-checks) for acceptance. The table identifies
 | Invalid text, invalid images, and duplicate requests | 01 for text, 02 for restores, 03 for images |
 | Expiry, revocation, deletion, tighter access, and version-specific images | 02 for public and link-only text, 03 for grants and images |
 | Reader with JavaScript off and keyboard access on a narrow screen | 02 for text, 03 for images |
+| Public share reports, standalone configuration, request limits, headers, logs and local performance together | 04 |
