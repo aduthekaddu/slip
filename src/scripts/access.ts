@@ -76,8 +76,13 @@ function manage(panel: HTMLElement) {
       if (saving) return;
       const action = button.dataset.action;
       const data: Record<string, unknown> = { action, policyRevision: Number(revision) };
-      if(action==='invite')data.email=element('invite-email',HTMLInputElement).value;
-      if(action==='remove-invite')data.email=button.dataset.value;
+      if (action === 'set-password') {
+        const field = element('link-password', HTMLInputElement);
+        data.password = field.value;
+        field.value = '';
+      }
+      if (action === 'invite') data.email = element('invite-email', HTMLInputElement).value;
+      if (action === 'remove-invite') data.email = button.dataset.value;
       if (action === 'visibility') data.visibility = button.dataset.value;
       if (action === 'delete') Object.assign(data, { base: Number(base), confirmSlug: slug });
       if (action === 'set-expiry') {
@@ -93,10 +98,17 @@ function manage(panel: HTMLElement) {
       saving = true;
       try {
         const response = await send('access', data);
-        if(response.status===422 && action==='invite'){
-          saving=false;
-          element('invite-error',HTMLElement).textContent='Enter a valid email address other than your own.';
-          element('invite-email',HTMLInputElement).focus();
+        if (response.status === 422 && action === 'set-password') {
+          saving = false;
+          element('password-error', HTMLElement).textContent =
+            'Use HTTPS and enter a password of 1 to 256 UTF-8 bytes.';
+          element('link-password', HTMLInputElement).focus();
+          return;
+        }
+        if (response.status === 422 && action === 'invite') {
+          saving = false;
+          element('invite-error', HTMLElement).textContent = 'Enter a valid email address other than your own.';
+          element('invite-email', HTMLInputElement).focus();
           return;
         }
         if (response.status === 422 && action === 'set-expiry') {
@@ -108,7 +120,8 @@ function manage(panel: HTMLElement) {
         if (!response.ok) return refresh('check');
         const result = await response.json();
         if (result.deleted) location.replace('/my-shares');
-        else refresh(result.url && ['visibility', 'replace-link', 'reopen'].includes(action!) ? 'issued' : 'updated');
+        else
+          refresh(result.url && ['visibility', 'replace-link', 'reopen'].includes(action!) ? 'issued' : 'updated');
       } catch {
         refresh('check');
       }

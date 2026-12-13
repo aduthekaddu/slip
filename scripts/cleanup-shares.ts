@@ -7,6 +7,8 @@ async function cleanup() {
   if (!DATABASE_URL || !Number.isSafeInteger(seconds) || seconds < 1) throw Error('Missing configuration');
   const sql = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
   try {
+    await sql`delete from slip.link_grants where expires_at<=slip.policy_now()`;
+    await sql`delete from slip.unlock_attempts where tried_at<=slip.policy_now()-interval '10 minutes'`;
     let count = 0;
     while (
       await sql.begin(async (tx) => {

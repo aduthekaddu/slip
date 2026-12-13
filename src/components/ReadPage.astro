@@ -1,12 +1,25 @@
 ---
+import Unlock from './Unlock.astro';
 import Page from '../layouts/Page.astro';
 import Reader from './Reader.astro';
 import Missing from './Missing.astro';
 import type { ShortNote } from '../lib/server/read.ts';
 
-interface Props { note: ShortNote | null }
+interface Props {
+  note: ShortNote | null | 'locked';
+}
 const { note } = Astro.props;
 ---
-<Page title={note ? 'A note on Slip' : 'Nothing to read here · Slip'} share>
-  {note ? <Reader note={note} editPath={note.owner ? `/share/${note.slug}/edit` : undefined} /> : <Missing />}
+
+<Page
+  title={note === 'locked' ? 'Enter password · Slip' : note ? 'A note on Slip' : 'Nothing to read here · Slip'}
+  share
+>
+  {note === 'locked' ? (
+    <Unlock />
+  ) : note ? (
+    <Reader note={note} editPath={note.owner ? `/share/${note.slug}/edit` : undefined} />
+  ) : (
+    <Missing />
+  )}
 </Page>

@@ -1,7 +1,8 @@
-import type { APIRoute, Params } from 'astro';
+import { cookieFor } from './passwords.ts';
+import type { AstroCookies, APIRoute, Params } from 'astro';
 import type { Format, Visibility } from '../rules.ts';
 import { tokenDigest } from './crypto.ts';
-import type {Viewer} from './auth.ts';
+import type { Viewer } from './auth.ts';
 import { db } from './db.ts';
 
 export type SharedNote = { format: Format; source: string; version: number; publishedAt: Date };
@@ -18,30 +19,43 @@ export function versionNumber(value: string): number | null {
 }
 
 // A pin selects content. Both paths still check the current policy in this statement.
-export async function readVersion(at: Address, number: string | undefined, viewer: Viewer | null) {
+export async function readVersion(
+  at: Address,
+  number: string | undefined,
+  viewer: Viewer | null,
+  cookies: AstroCookies,
+) {
   const version = number === undefined ? null : versionNumber(number);
   if (number !== undefined && version === null) return null;
   if ('token' in at && !/^[A-Za-z0-9_-]{32}$/.test(at.token)) return null;
   const sql = db();
+  const grant = 'token' in at ? cookies.get(cookieFor(at.token))?.value : undefined;
+  const challenge =
+    'token' in at
+      ? sql`l.password_hash is not null and not exists(
+      select 1 from slip.link_grants g where g.digest=${grant ? tokenDigest(grant) : null}
+        and g.share_id=s.id and g.link_id=l.id and g.grant_revision=l.grant_revision and slip.policy_now()<g.expires_at)`
+      : sql`false`;
   const permitted =
     'slug' in at
-      ? sql`s.slug = ${at.slug} and (s.visibility = 'public' or s.owner_id = ${viewer?.id??null} or
+      ? sql`s.slug = ${at.slug} and (s.visibility = 'public' or s.owner_id = ${viewer?.id ?? null} or
         (s.visibility='private' and exists(select 1 from slip.invitations i
-          where i.share_id=s.id and i.account_id=${viewer?.id??null} and i.email=${viewer?.email??null})))`
-      : sql`s.visibility = 'link' and exists (
-        select 1 from slip.links l where l.share_id = s.id and l.retired_at is null and l.token_digest = ${tokenDigest(at.token)}
-      )`;
-  const [note] = await sql<ShortNote[]>`
-    select s.id, s.slug, s.visibility, s.owner_id is not distinct from ${viewer?.id??null} as owner,
+          where i.share_id=s.id and i.account_id=${viewer?.id ?? null} and i.email=${viewer?.email ?? null})))`
+      : sql`s.visibility='link' and l.token_digest=${tokenDigest(at.token)}`;
+  const [note] = await sql<(ShortNote & { locked: boolean })[]>`
+    select (${challenge}) as locked, s.id, s.slug, s.visibility, s.owner_id is not distinct from ${viewer?.id ?? null} as owner,
            v.source, v.format, v.number as version, v.published_at as "publishedAt"
     from slip.shares s join slip.versions v on v.share_id = s.id and v.number = coalesce(${version}::int, s.current_version)
+    left join slip.links l on l.share_id=s.id and l.retired_at is null
     where slip.enabled(s) and ${permitted}
   `;
+  if (note?.locked) return 'locked' as const;
   return note ?? null;
 }
 
-export const raw: APIRoute = async ({ params, locals, request }) => {
-  const note = await readVersion(address(params), params.number, locals.viewer);
+export const raw: APIRoute = async ({ params, locals, request, cookies }) => {
+  const selection = await readVersion(address(params), params.number, locals.viewer, cookies);
+  const note = selection === 'locked' ? null : selection;
   return new Response(note && request.method !== 'HEAD' ? note.source : null, {
     status: note ? 200 : 404,
     headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },

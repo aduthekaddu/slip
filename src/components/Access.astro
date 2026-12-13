@@ -1,50 +1,131 @@
 ---
 import type { OwnedNote } from '../lib/server/ownership.ts';
-interface Props { note: OwnedNote }
+interface Props {
+  note: OwnedNote;
+}
 const { note } = Astro.props;
 ---
+
 <section class="management access">
   <h2>Access</h2>
+  {note.visibility === 'link' && (
+    <>
+      <p>
+        {note.protectedLink
+          ? 'Password required. Replacing or reopening keeps the password.'
+          : 'Anyone with the link can read this note.'}{' '}
+        Switching away retires the link and clears its password.
+      </p>
+      {!note.revoked && (
+        <div>
+          <label for="link-password">Link password</label>
+          <div class="row">
+            <input
+              type="password"
+              class="field"
+              id="link-password"
+              autocomplete="new-password"
+              aria-describedby="password-error"
+            />
+            <button type="button" class="quiet" data-action="set-password">
+              Set password
+            </button>
+            {note.protectedLink && (
+              <button type="button" class="link-button" data-action="remove-password">
+                Remove password
+              </button>
+            )}
+          </div>
+          <p id="password-error" class="error" role="alert"></p>
+        </div>
+      )}
+    </>
+  )}
+  {note.visibility === 'private' && (
+    <p>Changing visibility clears invitations. Revoking pauses access until you reopen.</p>
+  )}
   <div class="row">
-    <button type="button" class="quiet" data-action="visibility" data-value={note.visibility === 'link' ? 'public' : 'link'}>
-      {note.visibility === 'link' ? 'Make public' : 'Make link-only'}
-    </button>
-    {note.revoked
-      ? <button type="button" class="quiet" data-action="reopen">Reopen</button>
-      : <button type="button" class="quiet" data-action="revoke">Revoke</button>}
-    {note.enabled && note.visibility === 'link' &&
-      <button type="button" class="quiet" data-action="replace-link">Replace link</button>}
+    {(['link', 'public', 'private'] as const)
+      .filter((value) => value !== note.visibility)
+      .map((value) => (
+        <button type="button" class="quiet" data-action="visibility" data-value={value}>
+          Make {value === 'link' ? 'link-only' : value}
+        </button>
+      ))}
+    {note.revoked ? (
+      <button type="button" class="quiet" data-action="reopen">
+        Reopen
+      </button>
+    ) : (
+      <button type="button" class="quiet" data-action="revoke">
+        Revoke
+      </button>
+    )}
+    {note.enabled && note.visibility === 'link' && (
+      <button type="button" class="quiet" data-action="replace-link">
+        Replace link
+      </button>
+    )}
   </div>
-  {note.visibility==='private' && <div>
-    <p>Invite a reader, then send them the short URL. They’ll sign in with this address.</p>
-    <label for="invite-email">Invite by email</label>
-    <div class="row">
-      <input class="field" type="email" id="invite-email" aria-describedby="invite-error" />
-      <button type="button" class="quiet" data-action="invite">Invite</button>
+  {note.visibility === 'private' && (
+    <div>
+      <p>Invite a reader, then send them the short URL. They’ll sign in with this address.</p>
+      <label for="invite-email">Invite by email</label>
+      <div class="row">
+        <input class="field" type="email" id="invite-email" aria-describedby="invite-error" />
+        <button type="button" class="quiet" data-action="invite">
+          Invite
+        </button>
+      </div>
+      <p class="error" id="invite-error" role="alert"></p>
+      {note.recipients.map((email) => (
+        <div class="row">
+          <span>{email}</span>
+          <button type="button" class="quiet" data-action="remove-invite" data-value={email}>
+            Remove
+          </button>
+        </div>
+      ))}
     </div>
-    <p class="error" id="invite-error" role="alert"></p>
-    {note.recipients.map(email=><div class="row"><span>{email}</span><button type="button" class="quiet" data-action="remove-invite" data-value={email}>Remove</button></div>)}
-  </div>}
-  {note.enabled && <div class="row">
-    <button type="button" class="link-button" id="latest-link">Copy latest link</button>
-    <input class="field" id="share-url" type="text" aria-label="Current link" readonly hidden />
-  </div>}
+  )}
+  {note.enabled && (
+    <div class="row">
+      <button type="button" class="link-button" id="latest-link">
+        Copy latest link
+      </button>
+      <input class="field" id="share-url" type="text" aria-label="Current link" readonly hidden />
+    </div>
+  )}
   <div>
     <label for="expiry">Expiry</label> <span id="zone"></span>
     <div class="row">
       <input type="datetime-local" class="field" id="expiry" aria-describedby="date-error" />
-      <button type="button" class="quiet" data-action="set-expiry">Set expiry</button>
-      {note.expires && <button type="button" class="link-button" data-action="clear-expiry">Clear expiry</button>}
+      <button type="button" class="quiet" data-action="set-expiry">
+        Set expiry
+      </button>
+      {note.expires && (
+        <button type="button" class="link-button" data-action="clear-expiry">
+          Clear expiry
+        </button>
+      )}
     </div>
     <p class="error" id="date-error" aria-live="polite"></p>
   </div>
-  <button class="link-button danger" type="button" id="delete">Delete</button>
+  <button class="link-button danger" type="button" id="delete">
+    Delete
+  </button>
   <dialog id="confirmation" aria-labelledby="confirm-heading">
     <h2 id="confirm-heading">Delete {note.slug}?</h2>
-    <p>Version {note.current} and all earlier versions will be permanently removed. This short URL stays reserved.</p>
+    <p>
+      Version {note.current} and all earlier versions will be permanently removed. This short URL stays reserved.
+    </p>
     <div class="row">
-      <button type="button" class="quiet" autofocus id="cancel">Cancel</button>
-      <button type="button" class="quiet danger" data-action="delete">Confirm delete</button>
+      <button type="button" class="quiet" autofocus id="cancel">
+        Cancel
+      </button>
+      <button type="button" class="quiet danger" data-action="delete">
+        Confirm delete
+      </button>
     </div>
   </dialog>
   <p role="status" id="access-status" tabindex="-1"></p>
