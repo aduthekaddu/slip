@@ -32,6 +32,19 @@ export function readSlugField(raw: string): SlugField {
   return { ok: true, slug };
 }
 
+// A cleaned-up short URL the editor can offer for a field that cannot work as typed, or ''
+// when nothing usable is left. Accents fold to plain letters and runs of anything else
+// become one hyphen. The editor only suggests it; the field keeps what was typed.
+export function suggestSlug(raw: string): string {
+  return raw
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, slugLimit)
+    .replace(/^-+|-+$/g, '');
+}
+
 // The JSON body of POST /api/publish. `slug` is the raw field text. An edit names the
 // share it changes and the version its text is based on.
 export type CreatePayload = { kind: 'create'; source: string; slug: string; visibility: Visibility };

@@ -5,13 +5,17 @@ import { logFailure } from '../../lib/server/log.ts';
 
 // The sign-in email links here through the auth server with a one-time `code`. The PKCE
 // verifier cookie set by POST /auth/email must come back with it, so the exchange only
-// works in the browser that asked for the link.
+// works in the browser that asked for the link. Without that cookie the link was opened
+// somewhere else, and the editor says where the draft is instead of a bare failure.
+const verifierCookie = /(?:^|;\s*)sb-[^=;]+-auth-token-code-verifier=/;
+
 export const GET: APIRoute = async (context) => {
   const url = new URL(context.request.url);
   const code = url.searchParams.get('code');
   const next = safeNext(url.searchParams.get('next'));
   let signedIn = false;
-  if (code) {
+  const elsewhere = code !== null && !verifierCookie.test(context.request.headers.get('cookie') ?? '');
+  if (code && !elsewhere) {
     try {
       const { error } = await supabaseFor(context).auth.exchangeCodeForSession(code);
       if (error) logFailure('sign-in callback', error);
@@ -21,7 +25,7 @@ export const GET: APIRoute = async (context) => {
     }
   }
   const target = new URL(next, url);
-  if (!signedIn) target.searchParams.set('signin', 'failed');
+  if (!signedIn) target.searchParams.set('signin', elsewhere ? 'elsewhere' : 'failed');
   return new Response(null, {
     status: 303,
     headers: {

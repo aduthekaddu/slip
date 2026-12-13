@@ -99,3 +99,30 @@ export function failureCode(body: unknown): string {
   if (typeof body === 'object' && body !== null && 'code' in body) return String((body as { code: unknown }).code);
   return 'none';
 }
+
+// Holds a real IndexedDB transaction on the draft store from `page` until `releaseDraftStore`,
+// so another tab's draft writes queue behind it. Gives up after 15 s.
+export async function holdDraftStore(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('slip');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const tx = request.result.transaction('drafts', 'readwrite');
+      const store = tx.objectStore('drafts');
+      const until = Date.now() + 15000;
+      let hold = true;
+      window.addEventListener('release-draft', () => { hold = false; }, { once: true });
+      function read() {
+        store.count().onsuccess = () => {
+          resolve();
+          if (hold && Date.now() < until) read();
+        };
+      }
+      read();
+    };
+  }));
+}
+
+export async function releaseDraftStore(page: Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event('release-draft')));
+}

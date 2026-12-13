@@ -8,6 +8,9 @@ const signedIn = Astro.locals.viewer !== null;
 // HTML discards the first newline after <textarea>. Supply it ourselves
 // so an edit preserves even a note that starts with a blank line.
 const initialText = edit ? '\n' + edit.source : '';
+// Set by /auth/callback when a sign-in link didn't sign this browser in.
+const signin = signedIn ? null : Astro.url.searchParams.get('signin');
+const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 ---
 
 <form method="post" id="ticket" data-mode="form" data-signed-in={String(signedIn)}
@@ -16,11 +19,33 @@ const initialText = edit ? '\n' + edit.source : '';
     <CopyButton id="copy-text" />
   </div>
 
+  {notice && (
+    <div id="signin-notice" class="notice" role="alert" data-kind={notice}>
+      {notice === 'elsewhere' ? (
+        <p><strong>This sign-in link was meant for another browser.</strong> Open it in the browser where you
+          asked for it. Your draft is safe there. You can also send a new link to this browser.</p>
+      ) : (
+        <p><strong>That sign-in link didn’t work.</strong> It may have expired or been used already. Your draft
+          is still saved on this device.</p>
+      )}
+      <div class="notice-actions">
+        <button type="button" class="quiet" id="notice-send">Send a new link here</button>
+        <button type="button" class="link-button" id="notice-dismiss">Dismiss</button>
+      </div>
+    </div>
+  )}
+
+  {edit && (
+    <div id="editing" class="editing">
+      <p>Editing <a href={`/share/${edit.slug}`}>/share/{edit.slug}</a> · Version {edit.version}</p>
+      <a class="quiet" href={`/share/${edit.slug}`}>Cancel</a>
+    </div>
+  )}
+
   <div class="writing">
     <label class="vh" for="note">Your note</label>
-    <p class="error" id="note-error" role="alert"></p>
     <textarea class="note" id="note" name="note" rows="5" autocomplete="off" placeholder="Write a note…"
-      aria-describedby="note-error" readonly={!!edit}>{initialText}</textarea>
+      aria-describedby="note-error published-hint" readonly={!!edit}>{initialText}</textarea>
   </div>
 
   <div class="controls">
@@ -53,11 +78,16 @@ const initialText = edit ? '\n' + edit.source : '';
             <input id="slug" name="slug" value={edit?.slug} type="text" inputmode="url" placeholder="Short URL (optional)"
               autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="access-desc slug-hint" readonly={!!edit} />
           </div>
-          <p id="slug-hint" role="alert"></p>
+          <div class="slug-help">
+            <p id="slug-hint" aria-live="polite"></p>
+            <button type="button" class="link-button" id="slug-fix" hidden></button>
+          </div>
         </div>
       </div>
     </div>
+    <p class="error" id="note-error" role="alert"></p>
     <p id="status" role="status" data-tone="busy">Opening your draft…</p>
+    <p id="count" hidden></p>
     <div id="publish-cell">
       <button type="submit" class="primary" id="publish" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>
         Publish<kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>
@@ -65,27 +95,29 @@ const initialText = edit ? '\n' + edit.source : '';
     </div>
     <div id="signin-panel" class="panel" hidden>
       <label for="email">Sign in to publish</label>
-      <p>Open the email link in this browser to continue with your draft.</p>
+      <p>We’ll email you a link. Open it in this browser to continue with your draft.</p>
       <div class="row">
-        <input id="email" type="email" form="signin-form" aria-label="Email" autocomplete="email"
+        <input id="email" class="field" type="email" form="signin-form" aria-label="Email" autocomplete="email"
           placeholder="Email" required />
         <button type="submit" class="primary" form="signin-form" id="send-link">Send sign-in link</button>
       </div>
     </div>
     <div id="sent-panel" class="panel" hidden>
       <p id="sent" tabindex="-1">Check your inbox. We sent a sign-in link to <span id="sent-address"></span>.</p>
-      <button type="button" id="change-email">Use a different email</button>
+      <p class="aside">Open it in this browser, and your draft will be right here.</p>
+      <button type="button" class="link-button" id="change-email">Use a different email</button>
     </div>
     <div id="issued" class="panel" hidden>
-      <p>Published · <span id="version"></span> · <span id="published-access"></span></p>
-      <div class="row">
-        <input id="issued-url" type="text" aria-label="Your link" readonly />
+      <p class="issued-head"><span class="badge">Published</span> <span id="version"></span> · <span id="published-access"></span></p>
+      <p id="published-hint">This version is published, so typing here won’t change it. Choose Edit to change it.</p>
+      <div class="row link-row">
+        <input id="issued-url" class="field" type="text" aria-label="Your link" readonly />
         <CopyButton id="copy-link" />
-        <a id="open-link" target="_blank" rel="noopener noreferrer">Open</a>
+        <a id="open-link" class="quiet" target="_blank" rel="noopener noreferrer">Open</a>
       </div>
       <div class="row">
-        <a id="edit-link">Edit</a>
-        <a href="/" id="new-note">New note</a>
+        <a id="edit-link" class="quiet">Edit</a>
+        <a href="/" id="new-note" class="quiet">New note</a>
       </div>
     </div>
     <p class="error" id="alert" role="alert"></p>

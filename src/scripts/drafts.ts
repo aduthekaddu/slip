@@ -89,11 +89,15 @@ export async function loadNewDraft(): Promise<Draft | null> {
   return draft ?? null;
 }
 
-export async function saveDraft(draft: Draft): Promise<void> {
+// With `onlyIfNewer`, a copy recovered from another tab never replaces a save that tab
+// has made since, judged by each draft's own savedAt.
+export async function saveDraft(draft: Draft, onlyIfNewer = false): Promise<void> {
   const db = await open();
   const transaction = db.transaction(store, 'readwrite');
   const done = committed(transaction);
-  transaction.objectStore(store).put(draft);
+  const drafts = transaction.objectStore(store);
+  const current = onlyIfNewer ? ((await result(drafts.get(draft.key))) as Draft | undefined) : undefined;
+  if (!current || current.savedAt <= draft.savedAt) drafts.put(draft);
   await done;
 }
 
