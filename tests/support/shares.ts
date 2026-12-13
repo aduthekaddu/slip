@@ -1,0 +1,63 @@
+import { randomUUID } from 'node:crypto';
+import { expect, type Page, type APIResponse } from '@playwright/test';
+import { runner } from './env.ts';
+import { observe, recordSensitive } from './report.ts';
+
+export function secret(value = randomUUID() as string) {
+  recordSensitive('source', value);
+  return value;
+}
+
+export function privacy(response: APIResponse) {
+  const headers = response.headers();
+  expect(headers['cache-control']).toContain('no-store');
+  expect(headers['referrer-policy']).toBe('no-referrer');
+  expect(headers['x-robots-tag']).toBe('noindex, nofollow');
+  expect(!headers.location).toBe(true);
+}
+
+export async function post(page: Page, data: object, path = 'publish', status = 200) {
+  const r = await page.request.post('/api/' + path, { data, headers: { origin: runner.baseUrl }, maxRedirects: 0 });
+  const result = await r.json();
+  if (result.url) track(result.url);
+  expect(r.status(), path + ' ' + (result.code ?? 'success')).toBe(status);
+  privacy(r);
+  return result;
+}
+
+export function track(url: string) {
+  recordSensitive('share link', url);
+  if (new URL(url).pathname.startsWith('/l/')) recordSensitive('token', new URL(url).pathname.split('/')[2]!);
+}
+
+// First page is the owner. Each matrix pass includes fresh requests from every session.
+export async function matrix(pages: Page[], slug: string, link: string, mode: 'public' | 'link' | 'off',
+                             latest: string, first = latest) {
+  for (const [i, page] of pages.entries()) {
+    const missing = await page.request.get('/share/unused-' + randomUUID(), { maxRedirects: 0 });
+    privacy(missing);
+    expect(missing.status()).toBe(404);
+    const generic = await missing.text();
+    for (const token of [false, true]) {
+      const url = token ? link : '/share/' + slug;
+      const allowed = token ? mode === 'link' : mode === 'public' || (mode === 'link' && i === 0);
+      for (const pin of ['', '/v/1']) for (const raw of ['', '/raw']) for (const method of ['GET','HEAD']) {
+        const r = await page.request.fetch(url + pin + raw, { method, maxRedirects: 0 });
+        expect(r.status(), [mode, i, token, pin, raw, method].join(' ')).toBe(allowed ? 200 : 404);
+        privacy(r);
+        const body = await r.text();
+        if (method === 'HEAD' || (!allowed && raw)) expect(body.length).toBe(0);
+        else if (!allowed) expect(body === generic).toBe(true);
+        else if (raw) {
+          expect(r.headers()['content-type']).toBe('text/plain; charset=utf-8');
+          expect(r.headers()['x-content-type-options']).toBe('nosniff');
+          expect(body === (pin ? first : latest)).toBe(true);
+        } else {
+          expect(body.includes(pin ? first : latest)).toBe(true);
+          if (token) expect(body.includes(new URL(link).pathname.slice(3))).toBe(false);
+        }
+      }
+    }
+  }
+  observe(mode + ' policy checked on ' + pages.length * 16 + ' GET/HEAD responses');
+}
