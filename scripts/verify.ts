@@ -14,6 +14,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import postgres from 'postgres';
+import { seedLegacy } from '../tests/support/upgrade.ts';
 
 type Secret = { category: string; value: string };
 type Check = { name: string; ok: boolean; durationMs: number; detail: string };
@@ -137,7 +138,8 @@ const state = {
   children: new Set<ChildProcess>(),
   app: null as ChildProcess | null,
   stack: null as Stack | null,
-  secret: '',
+  secret: randomBytes(32).toString('base64url'),
+  fixture: '',
   stackUsed: false,
   playwrightRan: false,
   interrupted: null as NodeJS.Signals | null,
@@ -413,6 +415,9 @@ async function checkStackPorts(): Promise<void> {
   }
 }
 
+const legacy = () => state.slice === '02' && state.cases.includes('upgrade-01');
+const original = ['20261211164142_publish_text.sql','20261212120000_publish_receipts.sql'];
+
 async function startStack(origin: string): Promise<string> {
   const config = JSON.parse(await readFile(join(repo, 'supabase/config.json'), 'utf8')) as Record<string, unknown>;
   setPath(config, 'project_id', stackProject);
@@ -423,7 +428,9 @@ async function startStack(origin: string): Promise<string> {
   await mkdir(join(state.stackDir, 'supabase'), { recursive: true });
   await writeFile(join(state.stackDir, 'supabase/config.json'), `${JSON.stringify(config, null, 2)}\n`);
   if (existsSync(join(repo, 'supabase/migrations'))) {
-    await cp(join(repo, 'supabase/migrations'), join(state.stackDir, 'supabase/migrations'), { recursive: true });
+    await cp(join(repo, 'supabase/migrations'), join(state.stackDir, 'supabase/migrations'), {
+      recursive: true, filter: path => !legacy() || !path.endsWith('.sql') || original.includes(basename(path)),
+    });
   }
 
   await supabase(['stop', '--project-id', stackProject, '--no-backup'], 120_000);
@@ -460,13 +467,18 @@ async function startStack(origin: string): Promise<string> {
     mailpitUrl: read('MAILPIT_URL', 'INBUCKET_URL'),
     publishableKey: read('PUBLISHABLE_KEY', 'ANON_KEY'),
   };
+  if (legacy()) {
+    const fixture = await seedLegacy(state.stack, read('SERVICE_ROLE_KEY'), state.secret);
+    for (const value of [fixture.token, fixture.latest, fixture.pending.source, fixture.publicSource]) {
+      state.credentials.push({category:'legacy fixture',value});
+    }
+    state.fixture = JSON.stringify(fixture);
+  }
   return `project ${stackProject}: API ${state.stack.apiUrl}, inbox ${state.stack.mailpitUrl}`;
 }
 
 async function startApp(origin: string, port: number, stack: Stack): Promise<string> {
-  const secret = randomBytes(32).toString('base64url');
-  state.credentials.push({ category: 'credential', value: secret });
-  state.secret = secret;
+  const secret = state.secret;
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
     HOME: process.env.HOME,
@@ -568,6 +580,7 @@ async function runCases(origin: string, stack: Stack): Promise<void> {
         ...process.env,
         FORCE_COLOR: '0',
         SLIP_BASE_URL: origin,
+        SLIP_UPGRADE_FIXTURE: state.fixture,
         SLIP_PLAYWRIGHT_REPORT: join(state.workDir, 'playwright.json'),
         SLIP_PLAYWRIGHT_OUTPUT: join(state.workDir, 'test-results'),
         SLIP_SENSITIVE_FILE: sensitiveFile,
@@ -586,9 +599,16 @@ async function execute(): Promise<void> {
   if (!(await step('build', buildApp))) return;
   const port = await freePort();
   const origin = `http://127.0.0.1:${port}`;
+  state.credentials.push({ category:'credential', value:state.secret });
   if (!(await step('stack', () => startStack(origin)))) return;
   const stack = state.stack;
   if (!stack) return;
+  if (legacy() && !(await step('migrate 01', async () => {
+    await cp(join(repo, 'supabase/migrations'), join(state.stackDir, 'supabase/migrations'), {recursive:true});
+    const result = await supabase(['migration','up','--local','--workdir',state.stackDir],120_000);
+    if (result.code !== 0) throw Error('Local migration failed');
+    return 'Local Auth account and original receipts seeded before pending migrations';
+  }))) return;
   if (!(await step('app', () => startApp(origin, port, stack)))) return;
   await runPreflight(origin, stack);
   if (state.preflight.every((check) => check.ok)) await runCases(origin, stack);
