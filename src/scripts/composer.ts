@@ -174,7 +174,9 @@ function save(checkpoint = false): Promise<void> {
   };
   const snapshot = draft;
   const deferred = freshFiles();
-  const copy = deferred ? null : writeBackup(snapshot, base);
+  // Preserve text synchronously even if the Blob transaction fails. Other tabs
+  // only adopt file references after the matching bytes have committed.
+  const copy = writeBackup(snapshot, base, deferred);
   saving = saving
     .catch(() => {})
     .then(() => saveDraft(snapshot))
@@ -197,19 +199,19 @@ function save(checkpoint = false): Promise<void> {
 // The newest typing, written synchronously so a tab closed right now keeps it.
 function backUp(): void {
   if (!ready) return;
-  if (!freshFiles())
-    writeBackup(
-      {
-        ...draft,
-        images: photos.current(),
-        source: note.value,
-        format: format(),
-        slug: slug.value,
-        visibility: visibility(),
-        savedAt: Date.now(),
-      },
-      base,
-    );
+  writeBackup(
+    {
+      ...draft,
+      images: photos.current(),
+      source: note.value,
+      format: format(),
+      slug: slug.value,
+      visibility: visibility(),
+      savedAt: Date.now(),
+    },
+    base,
+    freshFiles(),
+  );
 }
 
 function scheduleSave(): void {
@@ -600,7 +602,7 @@ function shown(): string {
 window.addEventListener('storage', (event) => {
   if (event.key !== backupKey(draft.key)) return;
   const incoming = parseBackup(event.newValue);
-  if (!incoming || incoming.tab === tabId || incoming.draft.key !== draft.key) return;
+  if (!incoming || incoming.localOnly || incoming.tab === tabId || incoming.draft.key !== draft.key) return;
   remote = incoming;
   scheduleAdopt();
 });

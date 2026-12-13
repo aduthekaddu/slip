@@ -32,9 +32,12 @@ test('retry a lost commit before restaging and preserve later changes', async ({
     const intent = await received.promise;
     const next = secret();
     await alt(page).fill(next);
-    await noteBox(page).press('End');
+    // End alone stops inside a wrapped marker. Insert after the entire reference.
+    await noteBox(page).press('Control+End');
     await noteBox(page).press('x');
     await waitForSaved(page);
+    const changedSource = await noteBox(page).inputValue();
+    expect(changedSource.endsWith(')x')).toBe(true);
     observe(
       'Version ' + version + ' matches intended alt after typing: ' + ((await alt(page).inputValue()) === next),
     );
@@ -56,6 +59,7 @@ test('retry a lost commit before restaging and preserve later changes', async ({
     await page.getByText('Continue draft', { exact: true }).click();
     await expect(alt(page)).toBeVisible();
     expect((await alt(page).inputValue()) === next).toBe(true);
+    expect((await noteBox(page).inputValue()) === changedSource).toBe(true);
     path = '/share/' + share.slug + '/edit';
   }
   observe(
