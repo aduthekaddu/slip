@@ -61,3 +61,21 @@ export async function matrix(pages: Page[], slug: string, link: string, mode: 'p
   }
   observe(mode + ' policy checked on ' + pages.length * 16 + ' GET/HEAD responses');
 }
+
+import { signInLink } from './inbox.ts';
+
+export async function authenticate(page: Page, email: string, previous = 0) {
+  page.on('request', r => {
+    const code = new URL(r.url()).searchParams.get('code');
+    if (code) recordSensitive('sign-in link', code);
+  });
+  await page.getByLabel('Email', {exact:true}).fill(email);
+  // Local Auth imposes a one-second resend interval.
+  if (previous) await page.waitForTimeout(1050);
+  await page.getByRole('button',{name:'Send sign-in link'}).click();
+  await expect(page.getByText('Check your inbox', {exact:false}).first()).toBeVisible();
+  await page.goto(await signInLink(email, previous));
+  for (const cookie of await page.context().cookies()) recordSensitive('cookie', cookie.value);
+}
+
+export const markdown = (page:Page) => page.getByRole('checkbox',{name:'Render as Markdown'});
