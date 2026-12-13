@@ -11,7 +11,7 @@ const note = await ownedNote(owner, Astro.params.slug ?? '', Astro.url.searchPar
 const versions = owner && note ? await history(owner,note) : [];
 if (!note) Astro.response.status = 404;
 ---
-<Page title="History · Slip" share>
+<Page title={note ? 'History · Slip' : 'Nothing to read here · Slip'} share>
   {!note ? <Missing /> :
     <section class="management" id="history" data-owner={owner} data-share={note.id} data-slug={note.slug}
       data-base={note.current} data-selected={note.version} data-revision={note.revision}>

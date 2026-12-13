@@ -27,13 +27,23 @@ export async function retire(sql: TransactionSql, share: string) {
 export type Destination = { destination: Visibility | 'disabled'; link_id: string | null };
 
 type LinkRow = {
-  slug: string; visibility: Visibility; enabled: boolean; id: string | null;
-  sealed_token: Buffer; token_digest: Buffer;
+  slug: string;
+  visibility: Visibility;
+  enabled: boolean;
+  id: string | null;
+  sealed_token: Buffer;
+  token_digest: Buffer;
 };
 
 // Check policy with the selected version and active link, including on receipt replay.
 // A mismatch acknowledges a committed version without decrypting a replacement link.
-export async function destination(sql: TransactionSql, owner: string, share: string, number?: number, prior?: Destination) {
+export async function destination(
+  sql: TransactionSql,
+  owner: string,
+  share: string,
+  number?: number,
+  prior?: Destination,
+) {
   const [row] = await sql<LinkRow[]>`
     select s.slug,s.visibility,slip.enabled(s) as enabled,l.id,l.sealed_token,l.token_digest
     from slip.shares s

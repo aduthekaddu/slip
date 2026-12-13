@@ -5,7 +5,7 @@ Follow the [spec's build order](../../SPEC.md#build-order). Use one pull request
 | Build step | Depends on | Proof |
 | --- | --- | --- |
 | [01. Sign in and publish text](01-publish-text.md) | Starter | `npm run verify:01` covers plain text, sign-in, publishing and retries. |
-| [02. Markdown, versions and My shares](02-markdown-and-my-shares.md) | 01 | Add `npm run verify:02` for text readers, raw source, owner history, restore and access changes. Keep 01 passing. |
+| [02. Markdown, versions and My shares](02-markdown-and-my-shares.md) | 01 | `npm run verify:02` covers text readers, raw source, owner history, restore and access changes. Keep 01 passing. |
 | 03. Private invitations, link passwords and screenshots | 02 | Extend the read matrix to grants and version-owned images. Prove upload recovery and cleanup before release. |
 
 ## Earlier release checklists

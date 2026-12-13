@@ -357,6 +357,9 @@ function showFailure(failure: PublishFailure): void {
       alertBox.textContent = `Version ${failure.current} was published elsewhere. Your draft is saved here.`;
       element('review', HTMLAnchorElement).hidden = false;
       return;
+    case 'not_found':
+      alertBox.textContent = 'This share is unavailable. Your draft is still saved here.';
+      return;
     case 'request_reused':
       alertBox.textContent = 'This publish request was already used. Check your draft before trying again.';
       return;

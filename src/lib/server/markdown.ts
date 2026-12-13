@@ -8,14 +8,22 @@ export function parseMarkdown(source: string) {
 // Only application constants can become element names.
 export function tagFor(node: Nodes) {
   switch (node.type) {
-    case 'heading': return `h${node.depth}` as const;
-    case 'paragraph': return 'p';
-    case 'strong': return 'strong';
-    case 'emphasis': return 'em';
-    case 'blockquote': return 'blockquote';
-    case 'list': return node.ordered ? 'ol' : 'ul';
-    case 'listItem': return 'li';
-    default: return 'span';
+    case 'heading':
+      return `h${node.depth}` as const;
+    case 'paragraph':
+      return 'p';
+    case 'strong':
+      return 'strong';
+    case 'emphasis':
+      return 'em';
+    case 'blockquote':
+      return 'blockquote';
+    case 'list':
+      return node.ordered ? 'ol' : 'ul';
+    case 'listItem':
+      return 'li';
+    default:
+      return 'span';
   }
 }
 

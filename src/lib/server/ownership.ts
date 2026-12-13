@@ -18,8 +18,11 @@ export function accessLabel(s: Policy) {
   return [
     s.visibility === 'public' ? 'Public' : 'Link-only',
     s.revoked && 'Revoked',
-    s.expires && (s.expired ? 'Expired' : 'Expires') + ' ' + s.expires.toISOString().replace('T',' ').slice(0,16) + ' UTC',
-  ].filter(Boolean).join(' · ');
+    s.expires &&
+      (s.expired ? 'Expired' : 'Expires') + ' ' + s.expires.toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function policy() {
@@ -33,9 +36,9 @@ export async function library(owner: string, search: string, page: number) {
     select ${policy()},v.published_at as date
     from slip.shares s join slip.versions v on v.share_id=s.id and v.number=s.current_version
     where s.owner_id=${owner} and s.deleted_at is null and strpos(s.slug,${search}) > 0
-    order by v.published_at desc, s.slug limit 21 offset ${(page-1)*20}
+    order by v.published_at desc, s.slug limit 21 offset ${(page - 1) * 20}
   `;
-  return { shares: rows.slice(0,20), more: rows.length>20 };
+  return { shares: rows.slice(0, 20), more: rows.length > 20 };
 }
 
 export type OwnedNote = ShortNote & Policy;
@@ -51,8 +54,8 @@ export async function ownedNote(owner: string | undefined, slug: string, selecte
   return note ?? null;
 }
 
-export function history(owner:string, note:OwnedNote) {
-  return db()<{number:number;format:Format;date:Date}[]>`
+export function history(owner: string, note: OwnedNote) {
+  return db()<{ number: number; format: Format; date: Date }[]>`
     select v.number,v.format,v.published_at as date
     from slip.shares s join slip.versions v on v.share_id=s.id
     where s.id=${note.id} and s.owner_id=${owner} and s.deleted_at is null and v.number<=${note.current}

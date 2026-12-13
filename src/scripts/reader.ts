@@ -3,7 +3,9 @@ import { element } from './dom.ts';
 
 const article = document.querySelector<HTMLElement>('article.reader');
 if (article) {
-  const announce = (message: string) => { element('announce', HTMLElement).textContent = message; };
+  const announce = (message: string) => {
+    element('announce', HTMLElement).textContent = message;
+  };
   const pin = article.querySelector<HTMLButtonElement>('#pin');
   const raw = article.querySelector<HTMLAnchorElement>('#raw');
   const button = article.querySelector<HTMLButtonElement>('#copy-note');
@@ -19,7 +21,8 @@ if (article) {
         let url = location.origin + selected;
         if (article.dataset.share) {
           const response = await fetch('/api/shares/link', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ shareId: article.dataset.share, number: Number(article.dataset.version) }),
           });
           if (!response.ok) throw Error();

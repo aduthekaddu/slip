@@ -12,7 +12,7 @@ If a prerequisite fails, report the blocked paths and the failed step.
 
 ## Markdown and My shares
 
-Use `npm run verify:02 -- --case pinned-raw` for a focused run. Substitute any name below or repeat the flag. Use the full `npm run verify:01` and `npm run verify:02` in sequence for a PR. Include the [shared draft and receipt checks](../../../../../tests/slice-01/publish-recovery.spec.ts) with `npm run verify:01 -- --case publish-recovery` when debugging retries.
+Use `npm run verify:02 -- --case pinned-raw` for a focused run. Substitute any name below or repeat the flag. Use the full `npm run verify:01` and `npm run verify:02` in sequence for a PR. Include the [shared draft and receipt checks](../../../../tests/slice-01/publish-recovery.spec.ts) with `npm run verify:01 -- --case publish-recovery` when debugging retries.
 
 | Case | Start and verify |
 | --- | --- |

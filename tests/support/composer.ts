@@ -92,7 +92,7 @@ export async function apiPublish(page: Page, origin: string, body: unknown): Pro
 }
 
 export function isPublished(body: unknown): body is PublishedShare {
-  return typeof body === 'object' && body !== null && 'url' in body;
+  return typeof body === 'object' && body !== null && 'url' in body && typeof body.url === 'string';
 }
 
 export function failureCode(body: unknown): string {

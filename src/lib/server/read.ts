@@ -22,9 +22,10 @@ export async function readVersion(at: Address, number: string | undefined, viewe
   if (number !== undefined && version === null) return null;
   if ('token' in at && !/^[A-Za-z0-9_-]{32}$/.test(at.token)) return null;
   const sql = db();
-  const permitted = 'slug' in at
-    ? sql`s.slug = ${at.slug} and (s.visibility = 'public' or s.owner_id = ${viewer})`
-    : sql`s.visibility = 'link' and exists (
+  const permitted =
+    'slug' in at
+      ? sql`s.slug = ${at.slug} and (s.visibility = 'public' or s.owner_id = ${viewer})`
+      : sql`s.visibility = 'link' and exists (
         select 1 from slip.links l where l.share_id = s.id and l.retired_at is null and l.token_digest = ${tokenDigest(at.token)}
       )`;
   const [note] = await sql<ShortNote[]>`

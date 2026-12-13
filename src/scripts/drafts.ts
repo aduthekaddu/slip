@@ -1,5 +1,5 @@
 // Drafts live in IndexedDB: database `slip`, store `drafts`, one record per draft slot.
-import { samePayload, type Format, type PublishPayload, type Visibility } from '../lib/rules.ts';
+import { samePayload, type Format, type RestoreRequest, type PublishPayload, type Visibility } from '../lib/rules.ts';
 
 export type DraftKey = 'new' | `share:${string}`;
 
@@ -129,7 +129,6 @@ export async function settlePublish(key: DraftKey, request: NonNullable<Draft['p
 }
 
 // Restores use their own slot so previewing history never settles or rebases an editor.
-import type { RestoreRequest } from '../lib/rules.ts';
 
 export async function restoreSlot(owner: string, share: string, action?: RestoreRequest | string) {
   const key = 'restore:' + owner + ':' + share;

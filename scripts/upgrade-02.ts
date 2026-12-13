@@ -7,9 +7,9 @@ import { logFailure } from '../src/lib/server/log.ts';
 async function upgrade() {
   const { DATABASE_URL, SLIP_SECRET } = process.env;
   if (!DATABASE_URL || !SLIP_SECRET || SLIP_SECRET.length < 32) throw Error('Missing configuration');
-  const sql = postgres(DATABASE_URL,{max:1,onnotice:()=>{}});
+  const sql = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
   try {
-    await sql.begin(async tx => {
+    await sql.begin(async (tx) => {
       await tx`lock table slip.upgrades in exclusive mode`;
       if ((await tx`select 1 from slip.upgrades where name='02'`).length) return;
       const invalid = await tx`
@@ -28,12 +28,12 @@ async function upgrade() {
         select s.owner_id,l.id,l.sealed_token,l.token_digest
         from slip.links l join slip.shares s on l.share_id=s.id`;
       const key = receiptKey(SLIP_SECRET);
-      for (const link of links) verifiedToken(key,link.owner_id,link.id,link.sealed_token,link.token_digest);
+      for (const link of links) verifiedToken(key, link.owner_id, link.id, link.sealed_token, link.token_digest);
       const rows = await tx`
         select s.owner_id,s.slug,r.request_id from slip.shares s
         left join slip.publish_receipts r on r.share_id=s.id and r.version=1`;
       for (const row of rows) {
-        const claim = row.request_id ? claimKey(SLIP_SECRET,row.owner_id,row.request_id) : randomBytes(32);
+        const claim = row.request_id ? claimKey(SLIP_SECRET, row.owner_id, row.request_id) : randomBytes(32);
         const result = await tx`update slip.slug_reservations set claim_key=${claim}
           where slug=${row.slug} and claim_key is null`;
         if (result.count !== 1) throw Error('Inconsistent claim');
@@ -44,11 +44,14 @@ async function upgrade() {
         select owner_id,created_at from slip.publish_receipts`;
       await tx`update slip.publish_receipts set sealed_token=null where sealed_token is not null`;
       await tx`insert into slip.upgrades(name) values ('02')`;
-      console.log('Verified links %d, claims %d, events %d',links.length,rows.length,events.count);
+      console.log('Verified links %d, claims %d, events %d', links.length, rows.length, events.count);
     });
   } finally {
     await sql.end();
   }
 }
 
-upgrade().catch(error => { logFailure('upgrade',error); process.exitCode=1; });
+upgrade().catch((error) => {
+  logFailure('upgrade', error);
+  process.exitCode = 1;
+});

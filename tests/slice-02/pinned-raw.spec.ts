@@ -17,7 +17,7 @@ test('pin the first version and read both sources byte for byte', async ({ brows
     await chooseAccess(page, visibility);
     if (visibility === 'public') {
       const email = uniqueEmail('pin');
-      page.on('request', r => {
+      page.on('request', (r) => {
         const code = new URL(r.url()).searchParams.get('code');
         if (code) recordSensitive('sign-in link', code);
       });
@@ -50,7 +50,9 @@ test('pin the first version and read both sources byte for byte', async ({ brows
     const pin = await guest.request.get(url + '/v/1', { maxRedirects: 0 });
     observe(visibility + ' latest ' + latest.status() + ', pin ' + pin.status());
     expect(pin.status()).toBe(200);
-    const dates = await withDatabase(sql => sql`select published_at from slip.versions where share_id = ${body.shareId} order by number`);
+    const dates = await withDatabase(
+      (sql) => sql`select published_at from slip.versions where share_id = ${body.shareId} order by number`,
+    );
     for (const [i, response] of [pin, latest].entries()) {
       const path = url + (i ? '' : '/v/1');
       expect((await response.text()).includes(sources[i]!)).toBe(true);
@@ -63,7 +65,9 @@ test('pin the first version and read both sources byte for byte', async ({ brows
     }
     await guest.goto(url + '/v/1?test=1#top');
     await guest.getByRole('button', { name: 'Copy version link' }).click();
-    await expect.poll(async () => await guest.evaluate(() => navigator.clipboard.readText()) === url + '/v/1').toBe(true);
+    await expect
+      .poll(async () => (await guest.evaluate(() => navigator.clipboard.readText())) === url + '/v/1')
+      .toBe(true);
     await guest.goto(await guest.evaluate(() => navigator.clipboard.readText()));
     await expect(guest.locator('.metadata')).toContainText('Version 1');
     await guest.close();

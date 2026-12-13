@@ -2,6 +2,7 @@
 import type { ShortNote } from '../lib/server/read.ts';
 import Markdown from './Markdown.astro';
 import { parseMarkdown } from '../lib/server/markdown.ts';
+import LocalDate from './Date.astro';
 import CopyButton from './CopyButton.astro';
 
 interface Props {
@@ -11,7 +12,6 @@ interface Props {
   enabled?: boolean;
 }
 
-import LocalDate from './Date.astro';
 const { note, editPath, preview = false, enabled = true } = Astro.props;
 const recover = preview || (note.visibility === 'link' && Astro.params.slug);
 ---
