@@ -1,0 +1,12 @@
+---
+import Page from '../layouts/Page.astro';
+import Reader from './Reader.astro';
+import Missing from './Missing.astro';
+import { address, readVersion } from '../lib/server/read.ts';
+
+const note = await readVersion(address(Astro.params), Astro.params.number, Astro.locals.viewer?.id ?? null);
+if (!note) Astro.response.status = 404;
+---
+<Page title={note ? 'A note on Slip' : 'Nothing to read here · Slip'} share>
+  {note ? <Reader note={note} editPath={note.owner ? `/share/${note.slug}/edit` : undefined} /> : <Missing />}
+</Page>

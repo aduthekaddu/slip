@@ -411,3 +411,5 @@ input:not([type='radio']) {
   #copy-text .copy-label { display: none; }
   #copy-text { min-width: 44px; justify-content: center; padding: 0; }
 }
+
+.metadata :is(a,button) { color: var(--accent); margin-left: 0.75rem; }

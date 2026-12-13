@@ -14,13 +14,17 @@ const published = note.publishedAt.toISOString();
 const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(note.publishedAt);
 ---
 
-<article class="reader">
+<article class="reader" data-version={note.version}>
   <div class="tools">
     {editPath && <a class="quiet" href={editPath}>Edit</a>}
     <CopyButton id="copy-note" pending />
   </div>
   <div class="note" id="reader-note">{note.source}</div>
-  <p class="metadata">Version {note.version} · <time datetime={published}>{shown}</time></p>
+  <p class="metadata">Version {note.version} · <time datetime={published}>{shown}</time>
+    <a id="raw" hidden>Raw</a>
+    <button id="pin" type="button" hidden>Copy version link</button>
+    <noscript>Append /raw to the address to read the source.</noscript>
+  </p>
   <p class="colophon">Slip is a quiet place to write a note and share it with a link. <a href="/">Write your own note</a></p>
   <p id="announce" class="vh" role="status"></p>
 </article>
@@ -30,12 +34,26 @@ const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UT
   import { element } from '../scripts/dom.ts';
 
   const button = element('copy-note', HTMLButtonElement);
-  const text = element('reader-note', HTMLElement);
-  const announcer = element('announce', HTMLElement);
+  const article = button.closest('article')!;
+  const pin = element('pin', HTMLButtonElement);
+  const raw = element('raw', HTMLAnchorElement);
+  const path = location.pathname.replace(/\/$/, '');
+  const selected = path.replace(/\/v\/\d+$/, '') + '/v/' + article.dataset.version;
+  const announce = (message: string) => { element('announce', HTMLElement).textContent = message; };
+  raw.href = path + '/raw';
+  raw.hidden = pin.hidden = false;
   delete button.dataset.pending;
-  button.addEventListener('click', () =>
-    copyText(text.textContent ?? '', button, (message) => (announcer.textContent = message)),
-  );
+  pin.addEventListener('click', () => copyText(location.origin + selected, pin, announce));
+  button.addEventListener('click', async () => {
+    try {
+      const response = await fetch(selected + '/raw', { redirect: 'error' });
+      if (!response.ok) throw Error();
+      const source = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await response.arrayBuffer());
+      await copyText(source, button, announce);
+    } catch {
+      announce('Couldn’t load this version to copy.');
+    }
+  });
 
   const time = document.querySelector('time[datetime]');
   const when = time ? new Date(time.getAttribute('datetime') ?? '') : null;
