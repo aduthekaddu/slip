@@ -14,11 +14,13 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import postgres from 'postgres';
+import { secureOrigin } from './loopback.ts';
+import { storage, setup, bucket } from './bucket.ts';
 import { seedLegacy } from '../tests/support/upgrade.ts';
 
 type Secret = { category: string; value: string };
 type Check = { name: string; ok: boolean; durationMs: number; detail: string };
-type Stack = { apiUrl: string; dbUrl: string; mailpitUrl: string; publishableKey: string };
+type Stack = { storageKey?: string; apiUrl: string; dbUrl: string; mailpitUrl: string; publishableKey: string };
 type RunOptions = {
   cwd: string;
   log: string;
@@ -59,7 +61,7 @@ type Report = {
   steps: Check[];
   preflight: Check[];
   cases: CaseOutcome[];
-  cleanup: { app: string; stack: string; work: string };
+  cleanup: { https?:string; app: string; stack: string; work: string };
   scan: { ok: boolean; hits: ScanHit[] };
   errors: string[];
 };
@@ -122,6 +124,7 @@ const publishLimit = 5;
 const publishWindowSeconds = 600;
 
 const state = {
+  secure: null as Awaited<ReturnType<typeof secureOrigin>>|null,
   slice: '',
   cases: [] as string[],
   command: '',
@@ -422,6 +425,10 @@ async function startStack(origin: string): Promise<string> {
   const config = JSON.parse(await readFile(join(repo, 'supabase/config.json'), 'utf8')) as Record<string, unknown>;
   setPath(config, 'project_id', stackProject);
   for (const [path, port] of stackPorts) setPath(config, path, port);
+  if(state.slice==='03'){
+    setPath(config,'storage.enabled',true);
+    setPath(config,'auth.email.enable_confirmations',true);
+  }
   setPath(config, 'auth.site_url', origin);
   setPath(config, 'auth.additional_redirect_urls', [`${origin}/**`]);
   for (const [path, limit] of authLimits) setPath(config, path, limit);
@@ -436,7 +443,7 @@ async function startStack(origin: string): Promise<string> {
   await supabase(['stop', '--project-id', stackProject, '--no-backup'], 120_000);
   await checkStackPorts();
   state.stackUsed = true;
-  const started = await supabase(['start', '--workdir', state.stackDir, '-x', excludedServices], 900_000);
+  const started = await supabase(['start', '--workdir', state.stackDir, '-x', state.slice==='03'?excludedServices.replace('storage-api,','').replace(',postgrest',''):excludedServices], 900_000);
   if (started.code !== 0) {
     throw new Error(`supabase start failed (${describeExit(started)}).\n${await tail('supabase.log')}`);
   }
@@ -462,6 +469,7 @@ async function startStack(origin: string): Promise<string> {
     throw new Error(`supabase status has no ${keys.join(' or ')}.`);
   };
   state.stack = {
+    storageKey:state.slice==='03'?read('SERVICE_ROLE_KEY'):undefined,
     apiUrl: read('API_URL'),
     dbUrl: read('DB_URL'),
     mailpitUrl: read('MAILPIT_URL', 'INBUCKET_URL'),
@@ -487,6 +495,8 @@ async function startApp(origin: string, port: number, stack: Stack): Promise<str
     PORT: String(port),
     SLIP_ORIGIN: origin,
     SUPABASE_URL: stack.apiUrl,
+    SLIP_STORAGE_KEY:stack.storageKey,
+    SLIP_UNLOCK_LIMIT:'2',
     SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     DATABASE_URL: stack.dbUrl,
     SLIP_SECRET: secret,
@@ -579,6 +589,9 @@ async function runCases(origin: string, stack: Stack): Promise<void> {
       env: {
         ...process.env,
         FORCE_COLOR: '0',
+        ...state.secure?.env,
+        SLIP_STORAGE_KEY:stack.storageKey,
+        SUPABASE_URL:stack.apiUrl,
         SLIP_BASE_URL: origin,
         SLIP_UPGRADE_FIXTURE: state.fixture,
         SLIP_PLAYWRIGHT_REPORT: join(state.workDir, 'playwright.json'),
@@ -598,7 +611,8 @@ async function execute(): Promise<void> {
   gitState();
   if (!(await step('build', buildApp))) return;
   const port = await freePort();
-  const origin = `http://127.0.0.1:${port}`;
+  if(state.slice==='03')state.secure=await secureOrigin(state.workDir,port);
+  const origin = state.secure?.origin??`http://127.0.0.1:${port}`;
   state.credentials.push({ category:'credential', value:state.secret });
   if (!(await step('stack', () => startStack(origin)))) return;
   const stack = state.stack;
@@ -621,6 +635,26 @@ async function execute(): Promise<void> {
   }
   if (!(await step('app', () => startApp(origin, port, stack)))) return;
   await runPreflight(origin, stack);
+  if(state.secure && stack.storageKey){
+    const key=stack.storageKey;
+    await step('private Storage',async()=>{
+      if(!stack.apiUrl.startsWith('http://127.0.0.1:'))throw Error('Local stack required');
+      const files=await setup(stack.apiUrl,key);
+      const sample=randomBytes(32),path='probe/'+randomBytes(16).toString('hex');
+      if((await files.upload(path,sample,{contentType:'image/png'})).error)throw Error('Upload failed');
+      const {data}=await files.download(path);
+      if(!data||!sample.equals(Buffer.from(await data.arrayBuffer()))) throw Error('Download failed');
+      if(!(await storage(stack.apiUrl,stack.publishableKey).from(bucket).download(path)).error)throw Error('Anonymous read');
+      if((await files.remove([path])).error||(await files.download(path)).data)throw Error('Removal failed');
+      return 'Private upload, equal bytes, anonymous denial, removal';
+    },state.preflight);
+    await step('HTTPS and confirmed identities',async()=>{
+      const result=await run(process.execPath,['tests/support/confirmed.ts'],{cwd:repo,log:'confirmed.log',timeoutMs:90000,
+        env:{...process.env,...state.secure!.env,SLIP_BASE_URL:origin,DATABASE_URL:stack.dbUrl,MAILPIT_URL:stack.mailpitUrl}});
+      if(result.code!==0)throw Error('HTTPS or confirmed account probe failed');
+      return 'Two distinct pending accounts confirmed via inbox, secure HTTP-only Lax sessions';
+    },state.preflight);
+  }
   if (state.preflight.every((check) => check.ok)) await runCases(origin, stack);
 }
 
@@ -789,6 +823,7 @@ function finish(): Promise<void> {
 
 async function finishRun(): Promise<void> {
   for (const child of state.children) child.kill('SIGTERM');
+  await state.secure?.stop();
   const app = await stopApp();
   const stack = await stopStack();
   const secrets = [...state.credentials, ...(await recordedSecrets())];
@@ -825,7 +860,7 @@ async function finishRun(): Promise<void> {
     steps: redactDeep(state.steps, secrets),
     preflight: redactDeep(state.preflight, secrets),
     cases,
-    cleanup: { app, stack, work },
+    cleanup: { ...(state.secure?{https:'stopped'}:{}), app, stack, work },
     scan: { ok: hits.length === 0, hits },
     errors: allErrors,
   };

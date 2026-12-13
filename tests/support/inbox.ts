@@ -6,7 +6,9 @@ type SearchResult = { messages: { ID: string }[] };
 type Message = { Text: string };
 
 export function uniqueEmail(caseName: string): string {
-  return `${caseName}-${randomBytes(6).toString('hex')}@example.test`;
+  const email = `${caseName}-${randomBytes(6).toString('hex')}@example.test`;
+  recordSensitive('address',email);
+  return email;
 }
 
 async function mailpit<T>(path: string): Promise<T> {

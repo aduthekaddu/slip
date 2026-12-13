@@ -12,6 +12,7 @@
     "build": "astro build",
     "start": "node --env-file-if-exists=.env dist/server/entry.mjs",
     "verify:01": "node scripts/verify.ts --slice 01",
+    "verify:03": "node scripts/verify.ts --slice 03",
     "verify:02": "node scripts/verify.ts --slice 02",
     "upgrade:02": "node --env-file-if-exists=.env scripts/upgrade-02.ts",
     "cleanup:shares": "node --env-file-if-exists=.env scripts/cleanup-shares.ts"
