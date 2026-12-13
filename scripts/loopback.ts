@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:https';
@@ -68,6 +68,7 @@ export async function secureOrigin(home: string, port: number) {
   const server = createServer(
     { key: readFileSync(join(home, 'server.key')), cert: readFileSync(join(home, 'server.crt')) },
     (req, res) => {
+      res.on('finish', () => appendFileSync(join(home, '..', 'proxy.log'), res.statusCode + '\n'));
       const upstream = request(
         {
           hostname: '127.0.0.1',
