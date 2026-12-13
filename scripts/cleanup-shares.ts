@@ -13,6 +13,7 @@ async function cleanup() {
         const [row] = await tx`select id from slip.shares where deleted_at is not null
         order by deleted_at limit 1 for update skip locked`;
         if (!row) return false;
+        await tx`delete from slip.invitations where share_id=${row.id}`;
         await tx`delete from slip.publish_receipts where share_id=${row.id}`;
         await tx`delete from slip.links where share_id=${row.id}`;
         await tx`delete from slip.versions where share_id=${row.id}`;

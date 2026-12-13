@@ -15,6 +15,16 @@ const { note } = Astro.props;
     {note.enabled && note.visibility === 'link' &&
       <button type="button" class="quiet" data-action="replace-link">Replace link</button>}
   </div>
+  {note.visibility==='private' && <div>
+    <p>Invite a reader, then send them the short URL. They’ll sign in with this address.</p>
+    <label for="invite-email">Invite by email</label>
+    <div class="row">
+      <input class="field" type="email" id="invite-email" aria-describedby="invite-error" />
+      <button type="button" class="quiet" data-action="invite">Invite</button>
+    </div>
+    <p class="error" id="invite-error" role="alert"></p>
+    {note.recipients.map(email=><div class="row"><span>{email}</span><button type="button" class="quiet" data-action="remove-invite" data-value={email}>Remove</button></div>)}
+  </div>}
   {note.enabled && <div class="row">
     <button type="button" class="link-button" id="latest-link">Copy latest link</button>
     <input class="field" id="share-url" type="text" aria-label="Current link" readonly hidden />

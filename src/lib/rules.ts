@@ -5,12 +5,12 @@ export const noteLimit = 100_000;
 export const slugLimit = 64;
 
 export type Format = 'plain' | 'markdown';
-export type Visibility = 'public' | 'link';
+export type Visibility = 'public' | 'link' | 'private';
 export type NoteProblem = 'blank' | 'too_long';
 export type SlugProblem = 'too_long' | 'bad_char' | 'edge_hyphen';
 
 export function isVisibility(value: unknown): value is Visibility {
-  return value === 'public' || value === 'link';
+  return value === 'public' || value === 'link' || value==='private';
 }
 
 // Length is measured in UTF-16 code units, the unit JavaScript strings use.

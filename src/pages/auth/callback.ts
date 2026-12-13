@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import {confirmAccount} from '../../lib/server/invitations.ts';
 import { supabaseFor } from '../../lib/server/auth.ts';
 import { safeNext } from '../../lib/server/http.ts';
 import { logFailure } from '../../lib/server/log.ts';
@@ -17,9 +18,12 @@ export const GET: APIRoute = async (context) => {
   const elsewhere = code !== null && !verifierCookie.test(context.request.headers.get('cookie') ?? '');
   if (code && !elsewhere) {
     try {
-      const { error } = await supabaseFor(context).auth.exchangeCodeForSession(code);
+      const { data,error } = await supabaseFor(context).auth.exchangeCodeForSession(code);
       if (error) logFailure('sign-in callback', error);
-      else signedIn = true;
+      else if(data.user?.email_confirmed_at&&data.user.email){
+        await confirmAccount(data.user.id,data.user.email.trim().toLowerCase());
+        signedIn=true;
+      }
     } catch (error) {
       logFailure('sign-in callback', error);
     }

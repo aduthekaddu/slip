@@ -76,6 +76,8 @@ function manage(panel: HTMLElement) {
       if (saving) return;
       const action = button.dataset.action;
       const data: Record<string, unknown> = { action, policyRevision: Number(revision) };
+      if(action==='invite')data.email=element('invite-email',HTMLInputElement).value;
+      if(action==='remove-invite')data.email=button.dataset.value;
       if (action === 'visibility') data.visibility = button.dataset.value;
       if (action === 'delete') Object.assign(data, { base: Number(base), confirmSlug: slug });
       if (action === 'set-expiry') {
@@ -91,6 +93,12 @@ function manage(panel: HTMLElement) {
       saving = true;
       try {
         const response = await send('access', data);
+        if(response.status===422 && action==='invite'){
+          saving=false;
+          element('invite-error',HTMLElement).textContent='Enter a valid email address other than your own.';
+          element('invite-email',HTMLInputElement).focus();
+          return;
+        }
         if (response.status === 422 && action === 'set-expiry') {
           saving = false;
           invalidDate();

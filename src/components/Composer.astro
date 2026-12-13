@@ -54,7 +54,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       <button type="button" id="settings-toggle" aria-expanded="false" aria-controls="link-settings"
         title="Choose access and a short URL" disabled>
         Link settings <span aria-hidden="true">·</span>
-        <span id="access-label">{edit?.visibility === 'public' ? 'Public' : 'Link-only'}</span>
+        <span id="access-label">{edit?.visibility === 'private'?'Private':edit?.visibility === 'public' ? 'Public' : 'Link-only'}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
           <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
         </svg>
@@ -63,13 +63,14 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
         <fieldset id="access" disabled={!!edit}>
           <legend class="vh">Who can open it</legend>
           <label>
-            <input type="radio" name="visibility" value="link" checked={edit?.visibility !== 'public'} aria-describedby="access-desc" />
+            <input type="radio" name="visibility" value="link" checked={!edit || edit.visibility === 'link'} aria-describedby="access-desc" />
             Link-only
           </label>
           <label>
             <input type="radio" name="visibility" value="public" checked={edit?.visibility === 'public'} aria-describedby="access-desc" />
             Public
           </label>
+          <label><input type="radio" name="visibility" value="private" checked={edit?.visibility === 'private'} aria-describedby="access-desc" /> Private</label>
           <p id="access-desc"></p>
         </fieldset>
         <div class="slug">

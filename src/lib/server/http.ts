@@ -32,7 +32,7 @@ export async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-// Only the editor and library initiate sign-in. Keep reader tokens and query
+// Allow canonical short readers, editor and library paths. Keep reader tokens and query
 // strings out of the email and callback, even when the browser has a stale URL.
 export function safeNext(value: unknown): string {
   if (
@@ -40,6 +40,10 @@ export function safeNext(value: unknown): string {
     /^\/(?:my-shares(?:\/[a-z0-9-]{1,64})?|share\/[a-z0-9-]{1,64}\/edit)\/?$/.test(value)
   ) {
     return value;
+  }
+  if(typeof value==='string'){
+    const short=/^\/share\/[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\/v\/([1-9][0-9]{0,9}))?$/.exec(value);
+    if(short&&(!short[1]||positiveInt(Number(short[1]))))return value;
   }
   return '/';
 }

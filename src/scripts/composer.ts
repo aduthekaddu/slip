@@ -97,13 +97,14 @@ settings.addEventListener('keydown', (event) => {
 });
 
 function visibility(): Visibility {
+  if(form.querySelector('input[value="private"]:checked'))return 'private';
   return form.querySelector('input[value="public"]:checked') ? 'public' : 'link';
 }
 
 function setVisibility(value: Visibility): void {
   for (const radio of radios) radio.checked = radio.value === value;
-  accessLabel.textContent = (value === 'public' ? 'Public' : 'Link-only') + (markdown.checked ? ' · Markdown' : '');
-  accessDesc.textContent = value === 'public'
+  accessLabel.textContent = (value==='private'?'Private':value === 'public' ? 'Public' : 'Link-only') + (markdown.checked ? ' · Markdown' : '');
+  accessDesc.textContent = value==='private'?'Only you and people you invite in My shares can read this note.':value === 'public'
     ? 'Anyone with the short URL can read this note.'
     : 'Only the separate random link lets others read this note.';
 }
@@ -316,11 +317,11 @@ async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pen
   else openLink.removeAttribute('href');
   element('destination', HTMLElement).hidden = !share.url;
   const manage = element('manage', HTMLAnchorElement);
-  manage.hidden = !!share.url;
+  manage.hidden = false;
   manage.href = '/my-shares/' + share.slug;
   element('edit-link', HTMLAnchorElement).href = `/share/${share.slug}/edit`;
   element('version', HTMLElement).textContent = `Version ${share.version}`;
-  element('published-access', HTMLElement).textContent = share.visibility === 'link' ? 'Link-only' : 'Public';
+  element('published-access', HTMLElement).textContent = share.visibility==='private'?'Private':share.visibility === 'link' ? 'Link-only' : 'Public';
   if (changed) {
     const resume = element(shareId ? 'edit-link' : 'new-note', HTMLAnchorElement);
     resume.textContent = 'Continue draft';

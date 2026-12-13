@@ -16,7 +16,7 @@ type Policy = {
 
 export function accessLabel(s: Policy) {
   return [
-    s.visibility === 'public' ? 'Public' : 'Link-only',
+    s.visibility==='private'?'Private':s.visibility === 'public' ? 'Public' : 'Link-only',
     s.revoked && 'Revoked',
     s.expires &&
       (s.expired ? 'Expired' : 'Expires') + ' ' + s.expires.toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
@@ -41,13 +41,13 @@ export async function library(owner: string, search: string, page: number) {
   return { shares: rows.slice(0, 20), more: rows.length > 20 };
 }
 
-export type OwnedNote = ShortNote & Policy;
+export type OwnedNote = ShortNote & Policy & {recipients:string[]};
 export async function ownedNote(owner: string | undefined, slug: string, selected: string | null = null) {
   if (!owner) return null;
   const version = selected === null ? null : versionNumber(selected);
   if (selected !== null && !version) return null;
   const [note] = await db()<OwnedNote[]>`
-    select ${policy()},true as owner,v.number as version,v.source,v.format,v.published_at as "publishedAt"
+    select ${policy()},array(select email from slip.invitations i where i.share_id=s.id and s.visibility='private' order by email) recipients,true as owner,v.number as version,v.source,v.format,v.published_at as "publishedAt"
     from slip.shares s join slip.versions v on v.share_id=s.id and v.number=coalesce(${version}::int,s.current_version)
     where s.slug=${slug} and s.owner_id=${owner} and s.deleted_at is null
   `;

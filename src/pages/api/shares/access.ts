@@ -4,7 +4,10 @@ import { db } from '../../../lib/server/db.ts';
 import { json, readJson, refuseJsonRequest, positiveInt, uuid } from '../../../lib/server/http.ts';
 import { destination, issue, lockOwner, retire } from '../../../lib/server/links.ts';
 
+import {addressOf,lockAddress} from '../../../lib/server/invitations.ts';
 const fields = {
+  invite:['email'],
+  'remove-invite':['email'],
   'set-expiry': ['expiresAt'],
   'clear-expiry': [],
   visibility: ['visibility'],
@@ -53,8 +56,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (action === 'set-expiry' && (!date || !Number.isFinite(+date) || date.toISOString() !== expiresAt))
     return badDate();
 
+  const email=addressOf(body.email);
+  const inviting=action==='invite'||action==='remove-invite';
+  if(inviting&&(!email||email===locals.viewer.email))return json({code:'invalid',fields:{email:'invalid'}},422);
   return db().begin(async (sql) => {
     await lockOwner(sql, owner);
+    if(inviting&&email)await lockAddress(sql,email);
     const [s] = await sql<State[]>`
       select s.slug,s.current_version,s.visibility,s.policy_revision,s.revoked_at,s.expires_at,
         slip.enabled(s) as enabled,slip.policy_now() as now
@@ -67,6 +74,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     let next = s.visibility;
     let deleted = false;
     switch (action) {
+      case 'invite':
+      case 'remove-invite':
+        if(!email||next!=='private')return conflict();
+        if(action==='invite'){
+          const added=await sql`insert into slip.invitations(share_id,email,account_id)
+            values(${shareId},${email},(select v.account_id from slip.verified_accounts v join auth.users u on u.id=v.account_id
+               where v.email=${email} and lower(u.email)=v.email and u.email_confirmed_at is not null and u.deleted_at is null))
+            on conflict do nothing`;
+          if(!added.count)return conflict();
+        }else if(!(await sql`delete from slip.invitations where share_id=${shareId} and email=${email}`).count)return conflict();
+        break;
       case 'set-expiry':
         if (!date || date <= s.now) return badDate();
         if (expiry && +date === +expiry) return conflict();

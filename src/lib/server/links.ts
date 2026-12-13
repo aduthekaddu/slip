@@ -54,7 +54,7 @@ export async function destination(
   if (!row?.enabled || (prior && (prior.destination !== row.visibility || prior.link_id !== row.id))) {
     return { url: null, linkId: null };
   }
-  if (row.visibility === 'public') return { url: appOrigin + '/share/' + row.slug, linkId: null };
+  if (row.visibility !== 'link') return { url: appOrigin + '/share/' + row.slug, linkId: null };
   if (!row.id) throw Error('Missing active link');
   const token = verifiedToken(key, owner, row.id, row.sealed_token, row.token_digest);
   return { url: appOrigin + '/l/' + token, linkId: row.id };

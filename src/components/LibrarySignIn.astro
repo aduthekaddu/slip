@@ -1,8 +1,10 @@
 ---
+interface Props {reader?:boolean}
+const {reader}=Astro.props;
 const failed = Astro.url.searchParams.has('signin');
 ---
 <form id="library-signin" class="management" method="post">
-  <p>Sign in to manage your shares. Open the email in this browser.</p>
+  <p>{reader?'Sign in to check access.':'Sign in to manage your shares.'} Open the email in this browser.</p>
   <label for="email">Email</label>
   <div class="row">
     <input class="field" id="email" type="email" autocomplete="email" required />
@@ -19,7 +21,7 @@ const failed = Astro.url.searchParams.has('signin');
   form.addEventListener('submit', async event => {
     event.preventDefault();
     submit.disabled = true;
-    const result = await sendSignInLink(email.value.trim(), '/my-shares');
+    const result = await sendSignInLink(email.value.trim(), location.pathname);
     element('sign-status', HTMLElement).textContent = result.ok ? 'Check your inbox. Open the link here.' : result.message;
     submit.disabled = false;
   });

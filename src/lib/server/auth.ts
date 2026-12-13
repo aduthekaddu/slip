@@ -37,8 +37,8 @@ export async function resolveViewer(scope: RequestScope): Promise<Viewer | null>
   if (!requestCookies(scope.request).some(({ name }) => sessionCookie.test(name))) return null;
   try {
     const { data, error } = await supabaseFor(scope).auth.getUser();
-    if (error || !data.user) return null;
-    return { id: data.user.id, email: data.user.email ?? '' };
+    if (error || !data.user?.email_confirmed_at || !data.user.email) return null;
+    return { id: data.user.id, email: data.user.email.trim().toLowerCase() };
   } catch (error) {
     logFailure('viewer', error);
     return null;
