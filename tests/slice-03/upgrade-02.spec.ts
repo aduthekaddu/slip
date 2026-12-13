@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
 import { attach, publishImage } from '../support/screens.ts';
-import { openComposer } from '../support/composer.ts';
+import { openComposer, noteBox } from '../support/composer.ts';
 import { authenticate, post, track, change, secret } from '../support/shares.ts';
 import { withDatabase } from '../support/db.ts';
 import { unlock } from '../support/unlock.ts';
@@ -29,6 +29,38 @@ test('upgrade a Markdown share and replay the old link before adding images', as
   expect(
     (await withDatabase((sql) => sql`select 1 from slip.publish_events where owner_id=${owner}`)).length,
   ).toBe(2);
+  // Restore a pre-03 editor record whose successful edit reply went missing.
+  await page.evaluate(
+    async ({ owner, edit }) => {
+      const { requestId, ...payload } = edit;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('slip', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction('drafts', 'readwrite');
+      tx.objectStore('drafts').put({
+        key: 'share:' + edit.shareId,
+        base: edit.base,
+        source: edit.source,
+        format: 'markdown',
+        slug: '',
+        visibility: 'link',
+        savedAt: Date.now(),
+        pending: { requestId, expectedAccount: owner, payload },
+      });
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+      db.close();
+    },
+    { owner, edit },
+  );
+  await openComposer(page, '/share/' + pending.slug + '/edit');
+  expect((await noteBox(page).inputValue()) === edit.source).toBe(true);
+  const replay = await publishImage(page);
+  expect(replay.url === url && replay.replayed && replay.version === 2).toBe(true);
   await openComposer(page, '/share/' + pending.slug + '/edit');
   await attach(page);
   expect((await publishImage(page)).version).toBe(3);

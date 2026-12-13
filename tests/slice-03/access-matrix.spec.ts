@@ -2,9 +2,13 @@ import { test, expect } from '@playwright/test';
 import { expectation, observe } from '../support/report.ts';
 import { attach, publishImage } from '../support/screens.ts';
 import { signIn } from '../support/session.ts';
-import { change, secret, privacy, post } from '../support/shares.ts';
+import { change, secret, privacy, post, capture } from '../support/shares.ts';
 import { unlock } from '../support/unlock.ts';
+import { openComposer } from '../support/composer.ts';
+import { withDatabase } from '../support/db.ts';
+import { uniqueEmail, signInLink } from '../support/inbox.ts';
 import { randomUUID } from 'node:crypto';
+test.use({ timezoneId: 'UTC' });
 test('the same policy gates HTML, raw text, pins, owner previews and screenshots', async ({
   context,
   browser,
@@ -25,6 +29,13 @@ test('the same policy gates HTML, raw text, pins, owner previews and screenshots
     history = '/my-shares/' + slug;
   await page.goto(url);
   const suffix = '/v/1/images/' + (await page.locator('#reader-note img').getAttribute('src'))!.split('/').pop();
+  await openComposer(page, short + '/edit');
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  const latest = await attach(page, 'orange');
+  await publishImage(page);
+  await page.goto(url);
+  const latestSuffix =
+    '/v/2/images/' + (await page.locator('#reader-note img').getAttribute('src'))!.split('/').pop();
   await page.goto(history);
   const generic = await Promise.all(
     pages.map(async (p) => (await p.request.get('/share/' + randomUUID())).text()),
@@ -40,28 +51,55 @@ test('the same policy gates HTML, raw text, pins, owner previews and screenshots
       for (const prefix of [short, link]) {
         const ok =
           prefix === short ? allowed.includes(index) : token === 'open' || (token === 'unlocked' && index === 3);
-        for (const end of ['', '/v/1', '/raw', '/v/1/raw', suffix]) {
+        for (const end of ['', '/v/1', '/v/2', '/raw', '/v/1/raw', '/v/2/raw', suffix, latestSuffix]) {
           const challenge =
-            prefix === link && !ok && (token === 'locked' || token === 'unlocked') && ['', '/v/1'].includes(end);
+            prefix === link &&
+            !ok &&
+            (token === 'locked' || token === 'unlocked') &&
+            ['', '/v/1', '/v/2'].includes(end);
           for (const method of ['GET', 'HEAD']) {
             const r = await p.request.fetch(prefix + end, { method, maxRedirects: 0 });
             privacy(r);
             expect(r.status()).toBe(ok || challenge ? 200 : 404);
             const body = await r.body();
+            const selected = end.startsWith('/v/1') ? { source, bytes, label } : latest;
+            if (ok && end.includes('/images/')) {
+              expect(r.headers()['content-type']).toBe('image/png');
+              expect(r.headers()['x-content-type-options']).toBe('nosniff');
+              expect(Number(r.headers()['content-length'])).toBe(selected.bytes.length);
+            }
             if (method === 'HEAD') expect(body.length).toBe(0);
-            else if (end === suffix) expect(ok ? body.equals(bytes) : !body.length).toBe(true);
-            else if (end.endsWith('raw')) expect(ok ? body.toString() === source : !body.length).toBe(true);
-            else if (challenge) expect(body.includes('Enter password') && !body.includes(label)).toBe(true);
-            else expect(ok ? body.includes(label) : body.toString() === generic[index]).toBe(true);
+            else if (end.includes('/images/')) expect(ok ? body.equals(selected.bytes) : !body.length).toBe(true);
+            else if (end.endsWith('raw'))
+              expect(ok ? body.toString() === selected.source : !body.length).toBe(true);
+            else if (challenge)
+              expect(
+                body.includes('Enter password') && !body.includes(label) && !body.includes(latest.label),
+              ).toBe(true);
+            else expect(ok ? body.includes(selected.label) : body.toString() === generic[index]).toBe(true);
             checks++;
           }
         }
+      }
+      for (const wrong of ['/v/3', '/v/3/raw', latestSuffix.replace('/v/2/', '/v/1/')]) {
+        const reply = await p.request.get(link + wrong, { maxRedirects: 0 });
+        privacy(reply);
+        expect(reply.status()).toBe(404);
       }
       const preview = await p.request.get(history + suffix);
       expect(preview.status()).toBe(!deleted && index === 0 ? 200 : 404);
       if (index !== 0) {
         expect((await p.request.get(history)).status()).toBe(404);
-        await post(p, { shareId }, 'shares/link', index < 3 ? 404 : 401);
+        const denied = index < 3 ? 404 : 401;
+        await post(p, { shareId }, 'shares/link', denied);
+        await post(p, { shareId, action: 'revoke', policyRevision: 0 }, 'shares/access', denied);
+        await post(
+          p,
+          { shareId, base: 2, kind: 'restore', fromVersion: 1, requestId: randomUUID() },
+          'publish',
+          denied,
+        );
+        expect((await p.request.get(short + '/edit')).status()).toBe(404);
       }
     }
   }
@@ -70,9 +108,21 @@ test('the same policy gates HTML, raw text, pins, owner previews and screenshots
   await matrix(url, [0], 'off');
   await page.getByLabel('Invite by email').fill(invited.email);
   await change(page, 'Invite');
+  const pending = uniqueEmail('waiting');
+  await page.getByLabel('Invite by email').fill(pending);
+  await change(page, 'Invite');
+  await fresh.goto(short);
+  await fresh.fill('#email', pending);
+  await fresh.getByRole('button', { name: 'Send sign-in link' }).click();
+  await signInLink(pending);
   await matrix(url, [0, 1], 'off');
   await invited.page.goto(short);
-  await change(page, 'Remove');
+  const removal = await capture(page, 'shares/access');
+  await page.locator('.row').filter({ hasText: invited.email }).getByRole('button', { name: 'Remove' }).click();
+  expect((await removal.promise).status()).toBe(200);
+  await expect(page.getByText(invited.email, { exact: true })).toHaveCount(0);
+  await invited.page.locator('#copy-note').click();
+  await expect(invited.page.locator('#announce')).toContainText('Couldn’t load');
   await matrix(url, [0], 'off');
   const freshLink = (await change(page, 'Make link-only')).url;
   const password = secret();
@@ -81,8 +131,29 @@ test('the same policy gates HTML, raw text, pins, owner previews and screenshots
   await matrix(freshLink, [0], 'locked');
   await unlock(guest, freshLink, password);
   await matrix(freshLink, [0], 'unlocked');
+  const rotated = (await change(page, 'Replace link')).url;
+  await matrix(freshLink, [0], 'off');
+  await matrix(rotated, [0], 'locked');
+  await page.getByLabel('Expiry', { exact: true }).fill('2036-06-01T15:00');
+  await change(page, 'Set expiry');
+  try {
+    await withDatabase((sql) =>
+      sql.unsafe(
+        "create or replace function slip.policy_now() returns timestamptz language sql stable as $$select '2036-06-01 15:00:00+00'::timestamptz$$",
+      ),
+    );
+    await matrix(rotated, [], 'off');
+  } finally {
+    await withDatabase((sql) =>
+      sql.unsafe(
+        'create or replace function slip.policy_now() returns timestamptz language sql stable as $$select statement_timestamp()$$',
+      ),
+    );
+  }
+  await change(page, 'Clear expiry');
+  await matrix(rotated, [0], 'locked');
   await change(page, 'Revoke');
-  await matrix(freshLink, [], 'off');
+  await matrix(rotated, [], 'off');
   const reopened = (await change(page, 'Reopen')).url;
   await matrix(reopened, [0], 'locked');
   await change(page, 'Make public');
