@@ -3,4 +3,10 @@ dist/
 .astro/
 .env
 .env.*
+!.env.example
 .DS_Store
+supabase/.temp/
+supabase/.branches/
+test-results/
+playwright-report/
+blob-report/

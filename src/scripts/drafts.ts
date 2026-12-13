@@ -1,0 +1,127 @@
+// Drafts live in IndexedDB: database `slip`, store `drafts`, one record per draft slot.
+import type { PublishPayload, Visibility } from '../lib/rules.ts';
+
+export type DraftKey = 'new' | `share:${string}`;
+
+export type Draft = {
+  key: DraftKey;
+  source: string;
+  slug: string; // raw Short URL field text, used only by 'new'
+  visibility: Visibility; // used only by 'new'
+  base: number | null; // the version this text is based on; null for 'new'
+  pending: { requestId: string; payload: PublishPayload } | null;
+  validated?: boolean;
+  savedAt: number;
+};
+
+// The starter editor kept its one draft as plain text under this localStorage key.
+const starterKey = 'slip:new-draft';
+const store = 'drafts';
+
+let opening: Promise<IDBDatabase> | null = null;
+
+function open(): Promise<IDBDatabase> {
+  opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('slip', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(store, { keyPath: 'key' });
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('The draft database is blocked by another tab.'));
+  }).catch((error: unknown) => {
+    opening = null;
+    throw error;
+  });
+  return opening;
+}
+
+function result<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function committed(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error('The draft write was aborted.'));
+  });
+}
+
+function readStarterDraft(): string | null {
+  try {
+    return localStorage.getItem(starterKey);
+  } catch {
+    return null;
+  }
+}
+
+export function newDraft(source: string, slug: string, visibility: Visibility): Draft {
+  return { key: 'new', source, slug, visibility, base: null, pending: null, savedAt: Date.now() };
+}
+
+// Reads the new-note draft. On first use, imports the starter's localStorage draft and
+// removes the old copy only after the IndexedDB write commits.
+export async function loadNewDraft(): Promise<Draft | null> {
+  const db = await open();
+  const transaction = db.transaction(store, 'readwrite');
+  const done = committed(transaction);
+  const drafts = transaction.objectStore(store);
+  let draft = (await result(drafts.get('new'))) as Draft | undefined;
+  const starter = draft ? null : readStarterDraft();
+  if (starter !== null) {
+    draft = newDraft(starter, '', 'link');
+    drafts.put(draft);
+  }
+  await done;
+  if (starter !== null) {
+    try {
+      localStorage.removeItem(starterKey);
+    } catch {
+      // The import committed; a stale starter copy is ignored once 'new' exists.
+    }
+  }
+  return draft ?? null;
+}
+
+// With `onlyIfNewer`, a copy recovered from another tab never replaces a save that tab
+// has made since, judged by each draft's own savedAt.
+export async function saveDraft(draft: Draft, onlyIfNewer = false): Promise<void> {
+  const db = await open();
+  const transaction = db.transaction(store, 'readwrite');
+  const done = committed(transaction);
+  const drafts = transaction.objectStore(store);
+  const current = onlyIfNewer ? ((await result(drafts.get(draft.key))) as Draft | undefined) : undefined;
+  if (!current || current.savedAt <= draft.savedAt) drafts.put(draft);
+  await done;
+}
+
+export async function loadEditDraft(shareId: string): Promise<Draft | null> {
+  const db = await open();
+  const request = db.transaction(store).objectStore(store).get(`share:${shareId}`);
+  return (await result(request)) ?? null;
+}
+
+// Acknowledge only this request, never another tab's pending work. With no
+// unsent changes the next visit reads the latest server version.
+export async function settlePublish(key: DraftKey, requestId: string, version: number): Promise<void> {
+  const db = await open();
+  const transaction = db.transaction(store, 'readwrite');
+  const done = committed(transaction);
+  const drafts = transaction.objectStore(store);
+  const current = (await result(drafts.get(key))) as Draft | undefined;
+  if (current?.pending?.requestId === requestId) {
+    const { payload } = current.pending;
+    const unchanged = current.source === payload.source && (payload.kind === 'edit'
+      ? current.base === payload.base
+      : current.slug === payload.slug && current.visibility === payload.visibility);
+    if (unchanged) drafts.delete(key);
+    else drafts.put({ ...current, pending: null, base: payload.kind === 'edit' ? version : null });
+  }
+  await done;
+}

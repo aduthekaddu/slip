@@ -1,0 +1,13 @@
+---
+import CopyIcon from './CopyIcon.astro';
+interface Props { id: string; hidden?: boolean; pending?: boolean; }
+const { id, hidden, pending } = Astro.props;
+const label = id === 'copy-link' ? 'Copy link' : 'Copy text';
+---
+
+<button type="button" class:list={['copy', id === 'copy-link' ? 'primary small' : 'plain']} id={id} hidden={hidden}
+  data-pending={pending ? '' : undefined} aria-label={label}>
+  <CopyIcon />
+  <span class="copy-label">{label}</span>
+  <span class="copy-done" aria-hidden="true"></span>
+</button>

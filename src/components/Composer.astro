@@ -1,0 +1,132 @@
+---
+import type { ShortNote } from '../lib/server/read.ts';
+import CopyButton from './CopyButton.astro';
+
+interface Props { edit?: ShortNote; }
+const { edit } = Astro.props;
+const signedIn = Astro.locals.viewer !== null;
+// HTML discards the first newline after <textarea>. Supply it ourselves
+// so an edit preserves even a note that starts with a blank line.
+const initialText = edit ? '\n' + edit.source : '';
+// Set by /auth/callback when a sign-in link didn't sign this browser in.
+const signin = signedIn ? null : Astro.url.searchParams.get('signin');
+const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
+---
+
+<form method="post" id="ticket" data-mode="form" data-signed-in={String(signedIn)}
+      data-share={edit?.id} data-base={edit?.version} novalidate>
+  <div class="tools">
+    <CopyButton id="copy-text" />
+  </div>
+
+  {notice && (
+    <div id="signin-notice" class="notice" role="alert" data-kind={notice}>
+      {notice === 'elsewhere' ? (
+        <p><strong>This sign-in link was meant for another browser.</strong> Open it in the browser where you
+          asked for it. Your draft is safe there. You can also send a new link to this browser.</p>
+      ) : (
+        <p><strong>That sign-in link didn’t work.</strong> It may have expired or been used already. Your draft
+          is still saved on this device.</p>
+      )}
+      <div class="notice-actions">
+        <button type="button" class="quiet" id="notice-send">Send a new link here</button>
+        <button type="button" class="link-button" id="notice-dismiss">Dismiss</button>
+      </div>
+    </div>
+  )}
+
+  {edit && (
+    <div id="editing" class="editing">
+      <p>Editing <a href={`/share/${edit.slug}`}>/share/{edit.slug}</a> · Version {edit.version}</p>
+      <a class="quiet" href={`/share/${edit.slug}`}>Cancel</a>
+    </div>
+  )}
+
+  <div class="writing">
+    <label class="vh" for="note">Your note</label>
+    <textarea class="note" id="note" name="note" rows="5" autocomplete="off" placeholder="Write a note…"
+      aria-describedby="note-error published-hint" readonly={!!edit}>{initialText}</textarea>
+  </div>
+
+  <div class="controls">
+    <div class="settings">
+      <button type="button" id="settings-toggle" aria-expanded="false" aria-controls="link-settings"
+        title="Choose access and a short URL" disabled>
+        Link settings <span aria-hidden="true">·</span>
+        <span id="access-label">{edit?.visibility === 'public' ? 'Public' : 'Link-only'}</span>
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
+        </svg>
+      </button>
+      <div id="link-settings" hidden>
+        <fieldset id="access" disabled={!!edit}>
+          <legend class="vh">Who can open it</legend>
+          <label>
+            <input type="radio" name="visibility" value="link" checked={edit?.visibility !== 'public'} aria-describedby="access-desc" />
+            Link-only
+          </label>
+          <label>
+            <input type="radio" name="visibility" value="public" checked={edit?.visibility === 'public'} aria-describedby="access-desc" />
+            Public
+          </label>
+          <p id="access-desc"></p>
+        </fieldset>
+        <div class="slug">
+          <label for="slug" class="vh">Short URL</label>
+          <div class="url-field">
+            <span aria-hidden="true">/share/</span>
+            <input id="slug" name="slug" value={edit?.slug} type="text" inputmode="url" placeholder="Short URL (optional)"
+              autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="access-desc slug-hint" readonly={!!edit} />
+          </div>
+          <div class="slug-help">
+            <p id="slug-hint" aria-live="polite"></p>
+            <button type="button" class="link-button" id="slug-fix" hidden></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="error" id="note-error" role="alert"></p>
+    <p id="status" role="status" data-tone="busy">Opening your draft…</p>
+    <p id="count" hidden></p>
+    <div id="publish-cell">
+      <button type="submit" class="primary" id="publish" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>
+        Publish<kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>
+      </button>
+    </div>
+    <div id="signin-panel" class="panel" hidden>
+      <label for="email">Sign in to publish</label>
+      <p>We’ll email you a link. Open it in this browser to continue with your draft.</p>
+      <div class="row">
+        <input id="email" class="field" type="email" form="signin-form" aria-label="Email" autocomplete="email"
+          placeholder="Email" required />
+        <button type="submit" class="primary" form="signin-form" id="send-link">Send sign-in link</button>
+      </div>
+    </div>
+    <div id="sent-panel" class="panel" hidden>
+      <p id="sent" tabindex="-1">Check your inbox. We sent a sign-in link to <span id="sent-address"></span>.</p>
+      <p class="aside">Open it in this browser, and your draft will be right here.</p>
+      <button type="button" class="link-button" id="change-email">Use a different email</button>
+    </div>
+    <div id="issued" class="panel" hidden>
+      <p class="issued-head"><span class="badge">Published</span> <span id="version"></span> · <span id="published-access"></span></p>
+      <p id="published-hint">This version is published, so typing here won’t change it. Choose Edit to change it.</p>
+      <div class="row link-row">
+        <input id="issued-url" class="field" type="text" aria-label="Your link" readonly />
+        <CopyButton id="copy-link" />
+        <a id="open-link" class="quiet" target="_blank" rel="noopener noreferrer">Open</a>
+      </div>
+      <div class="row">
+        <a id="edit-link" class="quiet">Edit</a>
+        <a href="/" id="new-note" class="quiet">New note</a>
+      </div>
+    </div>
+    <p class="error" id="alert" role="alert"></p>
+    {edit && <a id="review" href={`/share/${edit.slug}`} target="_blank" rel="noopener" hidden>Review latest version</a>}
+    <p class="vh" id="announce" aria-live="polite"></p>
+  </div>
+</form>
+<form method="post" id="signin-form" novalidate></form>
+
+<script>
+  import '../scripts/composer.ts';
+</script>

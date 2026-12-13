@@ -1,0 +1,46 @@
+---
+import type { SharedNote } from '../lib/server/read.ts';
+import CopyButton from './CopyButton.astro';
+
+interface Props {
+  note: SharedNote;
+  editPath?: string;
+}
+
+const { note, editPath } = Astro.props;
+const published = note.publishedAt.toISOString();
+// The server doesn't know the reader's time zone. Start with UTC, and the script below
+// rewrites the date in the reader's own zone before most readers notice.
+const shown = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(note.publishedAt);
+---
+
+<article class="reader">
+  <div class="tools">
+    {editPath && <a class="quiet" href={editPath}>Edit</a>}
+    <CopyButton id="copy-note" pending />
+  </div>
+  <div class="note" id="reader-note">{note.source}</div>
+  <p class="metadata">Version {note.version} · <time datetime={published}>{shown}</time></p>
+  <p class="colophon">Slip is a quiet place to write a note and share it with a link. <a href="/">Write your own note</a></p>
+  <p id="announce" class="vh" role="status"></p>
+</article>
+
+<script>
+  import { copyText } from '../scripts/clipboard.ts';
+  import { element } from '../scripts/dom.ts';
+
+  const button = element('copy-note', HTMLButtonElement);
+  const text = element('reader-note', HTMLElement);
+  const announcer = element('announce', HTMLElement);
+  delete button.dataset.pending;
+  button.addEventListener('click', () =>
+    copyText(text.textContent ?? '', button, (message) => (announcer.textContent = message)),
+  );
+
+  const time = document.querySelector('time[datetime]');
+  const when = time ? new Date(time.getAttribute('datetime') ?? '') : null;
+  if (time && when && !Number.isNaN(when.getTime())) {
+    time.textContent = new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(when);
+    time.setAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(when));
+  }
+</script>
