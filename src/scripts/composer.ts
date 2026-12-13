@@ -1,6 +1,17 @@
+import { screenshots } from './screenshots.ts';
+import { freshFiles } from './files.ts';
 import {
-  noteLimit, noteProblem, readSlugField, samePayload, suggestSlug,
-  type PublishPayload, type PublishFailure, type PublishSuccess, type Format, type SlugProblem, type Visibility,
+  noteLimit,
+  noteProblem,
+  readSlugField,
+  samePayload,
+  suggestSlug,
+  type PublishPayload,
+  type PublishFailure,
+  type PublishSuccess,
+  type Format,
+  type SlugProblem,
+  type Visibility,
 } from '../lib/rules.ts';
 import { backupKey, clearBackup, fingerprint, parseBackup, readBackup, tabId, writeBackup } from './backup.ts';
 import type { Backup } from './backup.ts';
@@ -22,7 +33,7 @@ const accessLabel = element('access-label', HTMLElement);
 const accessDesc = element('access-desc', HTMLElement);
 const radios = form.querySelectorAll<HTMLInputElement>('input[name="visibility"]');
 const markdown = element('markdown', HTMLInputElement);
-const format = (): Format => markdown.checked ? 'markdown' : 'plain';
+const format = (): Format => (markdown.checked ? 'markdown' : 'plain');
 const slug = element('slug', HTMLInputElement);
 const slugHint = element('slug-hint', HTMLElement);
 const slugFix = element('slug-fix', HTMLButtonElement);
@@ -57,6 +68,11 @@ const slugMessages = {
 };
 
 let draft = newDraft('', '', 'link');
+const photos = screenshots(note, () => {
+  updateCount();
+  lastInput = Date.now();
+  void save().catch(() => {});
+});
 let ready = false;
 let saveTimer: number | undefined;
 let checkpointTimer: number | undefined;
@@ -97,20 +113,41 @@ settings.addEventListener('keydown', (event) => {
 });
 
 function visibility(): Visibility {
+  if (form.querySelector('input[value="private"]:checked')) return 'private';
   return form.querySelector('input[value="public"]:checked') ? 'public' : 'link';
 }
 
 function setVisibility(value: Visibility): void {
   for (const radio of radios) radio.checked = radio.value === value;
-  accessLabel.textContent = (value === 'public' ? 'Public' : 'Link-only') + (markdown.checked ? ' · Markdown' : '');
-  accessDesc.textContent = value === 'public'
-    ? 'Anyone with the short URL can read this note.'
-    : 'Only the separate random link lets others read this note.';
+  accessLabel.textContent =
+    (value === 'private' ? 'Private' : value === 'public' ? 'Public' : 'Link-only') +
+    (markdown.checked ? ' · Markdown' : '');
+  accessDesc.textContent =
+    value === 'private'
+      ? 'Only you and people you invite in My shares can read this note.'
+      : value === 'public'
+        ? 'Anyone with the short URL can read this note.'
+        : 'Only the separate random link lets others read this note.';
 }
 
 function payload(): PublishPayload {
-  if (shareId && draft.base !== null) return { kind: 'edit', shareId, base: draft.base, source: note.value, format: format() };
-  return { kind: 'create', source: note.value, format: format(), slug: slug.value, visibility: visibility() };
+  if (shareId && draft.base !== null)
+    return {
+      kind: 'edit',
+      images: photos.payload(),
+      shareId,
+      base: draft.base,
+      source: note.value,
+      format: format(),
+    };
+  return {
+    kind: 'create',
+    images: photos.payload(),
+    source: note.value,
+    format: format(),
+    slug: slug.value,
+    visibility: visibility(),
+  };
 }
 
 // Mark even immediate saves busy synchronously. An older completion must never
@@ -125,27 +162,55 @@ function save(checkpoint = false): Promise<void> {
   if (!ready) return saving;
   const writing = ++revision;
   if (status.dataset.tone !== 'error') showStatus('Saving…', 'busy');
-  draft = { ...draft, source: note.value, format: format(), slug: slug.value, visibility: visibility(), savedAt: Date.now() };
+  draft = {
+    ...draft,
+    ...photos.current(),
+    source: note.value,
+    format: format(),
+    slug: slug.value,
+    visibility: visibility(),
+    savedAt: Date.now(),
+  };
   const snapshot = draft;
-  const copy = writeBackup(snapshot, base);
-  saving = saving.catch(() => {}).then(() => saveDraft(snapshot)).then(
-    () => {
-      if (writing !== revision) return;
-      if (copy !== null) clearBackup(snapshot.key, copy);
-      if (!checkpoint) showStatus('Saved on this device', 'ok');
-    },
-    (error: unknown) => {
-      if (writing === revision) showStatus('Couldn’t save on this device. Copy your text before you leave.', 'error');
-      throw error;
-    },
-  );
+  const deferred = freshFiles();
+  // Preserve text synchronously even if the Blob transaction fails. Other tabs
+  // only adopt file references after the matching bytes have committed.
+  const copy = writeBackup(snapshot, base, deferred);
+  saving = saving
+    .catch(() => {})
+    .then(() => saveDraft(snapshot))
+    .then(
+      () => {
+        if (writing !== revision) return;
+        const saved = deferred ? writeBackup(snapshot, base) : copy;
+        if (saved !== null) clearBackup(snapshot.key, saved);
+        if (!checkpoint) showStatus('Saved on this device', 'ok');
+      },
+      (error: unknown) => {
+        if (writing === revision)
+          showStatus('Couldn’t save on this device. Copy your text before you leave.', 'error');
+        throw error;
+      },
+    );
   return saving;
 }
 
 // The newest typing, written synchronously so a tab closed right now keeps it.
 function backUp(): void {
   if (!ready) return;
-  writeBackup({ ...draft, source: note.value, format: format(), slug: slug.value, visibility: visibility(), savedAt: Date.now() }, base);
+  writeBackup(
+    {
+      ...draft,
+      ...photos.current(),
+      source: note.value,
+      format: format(),
+      slug: slug.value,
+      visibility: visibility(),
+      savedAt: Date.now(),
+    },
+    base,
+    freshFiles(),
+  );
 }
 
 function scheduleSave(): void {
@@ -171,7 +236,9 @@ function setSlugError(problem: SlugProblem | 'slug_taken' | null, reveal = true)
   const fix = problem && problem !== 'slug_taken' ? suggestSlug(slug.value) : '';
   slugHint.textContent = problem
     ? slugMessages[problem]
-    : field.ok && field.slug ? `Your short URL: /share/${field.slug}` : '';
+    : field.ok && field.slug
+      ? `Your short URL: /share/${field.slug}`
+      : '';
   slugHint.dataset.tone = problem ? 'error' : '';
   slug.setAttribute('aria-invalid', String(!!problem));
   slugFix.hidden = !fix;
@@ -316,11 +383,12 @@ async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pen
   else openLink.removeAttribute('href');
   element('destination', HTMLElement).hidden = !share.url;
   const manage = element('manage', HTMLAnchorElement);
-  manage.hidden = !!share.url;
+  manage.hidden = false;
   manage.href = '/my-shares/' + share.slug;
   element('edit-link', HTMLAnchorElement).href = `/share/${share.slug}/edit`;
   element('version', HTMLElement).textContent = `Version ${share.version}`;
-  element('published-access', HTMLElement).textContent = share.visibility === 'link' ? 'Link-only' : 'Public';
+  element('published-access', HTMLElement).textContent =
+    share.visibility === 'private' ? 'Private' : share.visibility === 'link' ? 'Link-only' : 'Public';
   if (changed) {
     const resume = element(shareId ? 'edit-link' : 'new-note', HTMLAnchorElement);
     resume.textContent = 'Continue draft';
@@ -329,7 +397,9 @@ async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pen
   window.clearTimeout(adoptTimer);
   remote = null;
   issued.hidden = false;
-  announcer.textContent = share.url ? 'Published. Your link is ready to copy.' : 'Published. No reader link is available.';
+  announcer.textContent = share.url
+    ? 'Published. Your link is ready to copy.'
+    : 'Published. No reader link is available.';
   (share.url ? copyLink : manage).focus();
 }
 
@@ -382,6 +452,10 @@ async function publish(): Promise<void> {
   publishing = true;
   publishButton.setAttribute('aria-busy', 'true');
   try {
+    if (!draft.pending && !(await photos.valid())) {
+      alertBox.textContent = 'Check the highlighted screenshot before publishing.';
+      return;
+    }
     if (form.dataset.signedIn !== 'true') {
       await save();
       askToSignIn();
@@ -389,24 +463,66 @@ async function publish(): Promise<void> {
     }
     // Until a reply settles the previous attempt, retry its snapshot even if
     // the editable draft has changed. Sign-in alone never starts a request.
-    if (draft.pending && !draft.pending.expectedAccount &&
-        !window.confirm('Is this the original account used for this publish? Only retry from that account.')) return;
-    const pending = draft.pending ?? { requestId: crypto.randomUUID(), payload: payload(), expectedAccount: form.dataset.account };
+    if (
+      draft.pending &&
+      !draft.pending.expectedAccount &&
+      !window.confirm('Is this the original account used for this publish? Only retry from that account.')
+    )
+      return;
+    let pending: NonNullable<Draft['pending']> = draft.pending ?? {
+      phase: 'uploading',
+      requestId: crypto.randomUUID(),
+      payload: payload(),
+      expectedAccount: form.dataset.account,
+    };
     draft = { ...draft, pending };
     await save();
-    const response = await fetch('/api/publish', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...pending.payload, requestId: pending.requestId, expectedAccount: pending.expectedAccount }),
-    });
-    const body = (await response.json()) as PublishSuccess | PublishFailure;
+    async function upload(request: NonNullable<Draft['pending']>, slots?: number[]) {
+      const failure = await photos.stage(request, slots);
+      if (failure) {
+        if (!['unauthenticated', 'account_changed'].includes(failure.code)) {
+          draft = { ...draft, pending: null };
+          await save();
+        }
+        showFailure(failure);
+        return false;
+      }
+      pending = { ...request, phase: 'confirming' };
+      draft = { ...draft, pending };
+      await save();
+      return true;
+    }
+    if (pending.phase === 'uploading' && pending.payload.images?.length && !(await upload(pending))) return;
+    const submit = () =>
+      fetch('/api/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...pending.payload,
+          requestId: pending.requestId,
+          expectedAccount: pending.expectedAccount,
+        }),
+      });
+    let response = await submit();
+    let body = (await response.json()) as PublishSuccess | PublishFailure;
+    if (response.status === 409 && 'code' in body && body.code === 'upload_required') {
+      if (!(await upload(pending, body.slots))) return;
+      response = await submit();
+      body = await response.json();
+      if ('code' in body && body.code === 'upload_required') throw Error('Retry staging');
+    }
     if (response.ok && 'url' in body) await showIssued(body, pending);
     else if ('code' in body) {
       // Authentication runs before receipt lookup. A 401 leaves any earlier
       // commit unresolved, so keep the exact request through sign-in.
       // Save this tab's text again: a winning tab may have cleared the shared
       // record while our edit was in flight. Keep the stale base for review.
-      if (body.code !== 'unauthenticated' && body.code !== 'account_changed' && response.status >= 400 && response.status < 500) {
+      if (
+        body.code !== 'unauthenticated' &&
+        body.code !== 'account_changed' &&
+        response.status >= 400 &&
+        response.status < 500
+      ) {
         draft = { ...draft, pending: null };
         if (body.code === 'conflict') remote = null;
         await save().catch(() => {});
@@ -414,7 +530,8 @@ async function publish(): Promise<void> {
       showFailure(body);
     }
   } catch {
-    if (status.dataset.tone !== 'error') alertBox.textContent = 'Couldn’t confirm publication. Check your connection and retry.';
+    if (status.dataset.tone !== 'error')
+      alertBox.textContent = 'Couldn’t confirm publication. Check your connection and retry.';
   } finally {
     publishing = false;
     publishButton.removeAttribute('aria-busy');
@@ -444,11 +561,12 @@ slug.addEventListener('input', () => {
   checkSlugSoon();
   scheduleSave();
 });
-for (const radio of [...radios, markdown]) radio.addEventListener('change', () => {
-  setVisibility(visibility());
-  lastInput = Date.now();
-  void save().catch(() => {});
-});
+for (const radio of [...radios, markdown])
+  radio.addEventListener('change', () => {
+    setVisibility(visibility());
+    lastInput = Date.now();
+    void save().catch(() => {});
+  });
 
 // Typing on a published note does nothing, so say why and where to go instead.
 const editKeys = new Set(['Enter', 'Backspace', 'Delete']);
@@ -462,12 +580,19 @@ note.addEventListener('keydown', (event) => {
 });
 
 // What this tab shows, as a fingerprint. An edit page keeps its short URL and access.
-function contentOf(source: string, slugValue: string, access: Visibility, style: Format = 'plain'): string {
-  return shareId ? fingerprint([source, style]) : fingerprint([source, slugValue, access, style]);
+function contentOf(
+  source: string,
+  slugValue: string,
+  access: Visibility,
+  style: Format = 'plain',
+  { images = [], detached = [] }: Pick<Draft, 'images' | 'detached'>,
+): string {
+  const refs = JSON.stringify([images, detached]);
+  return shareId ? fingerprint([source, style, refs]) : fingerprint([source, slugValue, access, style, refs]);
 }
 
 function shown(): string {
-  return contentOf(note.value, slug.value, visibility(), format());
+  return contentOf(note.value, slug.value, visibility(), format(), photos.current());
 }
 
 // Keep open tabs on the same draft. Another tab's newest typing arrives as a storage
@@ -476,7 +601,7 @@ function shown(): string {
 window.addEventListener('storage', (event) => {
   if (event.key !== backupKey(draft.key)) return;
   const incoming = parseBackup(event.newValue);
-  if (!incoming || incoming.tab === tabId || incoming.draft.key !== draft.key) return;
+  if (!incoming || incoming.localOnly || incoming.tab === tabId || incoming.draft.key !== draft.key) return;
   remote = incoming;
   scheduleAdopt();
 });
@@ -495,7 +620,7 @@ function adopt(): void {
   const { draft: incoming, seen } = remote;
   remote = null;
   const mine = shown();
-  const theirs = contentOf(incoming.source, incoming.slug, incoming.visibility, incoming.format);
+  const theirs = contentOf(incoming.source, incoming.slug, incoming.visibility, incoming.format, incoming);
   if (theirs === mine) {
     base = mine;
     return;
@@ -521,6 +646,7 @@ function adopt(): void {
     checkSlugSoon();
   }
   draft = { ...incoming, key: draft.key, slug: slug.value, visibility: visibility() };
+  void photos.load(draft, 'replace').catch(() => showStatus('Couldn’t load screenshots on this device.', 'error'));
   base = theirs;
   updateCount();
   if (status.dataset.tone !== 'error') showStatus('Updated from another tab', 'ok');
@@ -545,7 +671,13 @@ copyLink.addEventListener('click', async () => {
 });
 
 if (shareId) {
-  draft = { ...newDraft(note.value, slug.value, visibility()), format: format(), key: `share:${shareId}`, base: Number(form.dataset.base) };
+  draft = {
+    ...newDraft(note.value, slug.value, visibility()),
+    format: format(),
+    images: JSON.parse(element('attachments', HTMLElement).dataset.images!),
+    key: `share:${shareId}`,
+    base: Number(form.dataset.base),
+  };
 }
 if (/Macintosh/.test(navigator.userAgent)) element('shortcut', HTMLElement).textContent = '⌘ ↵';
 
@@ -555,16 +687,20 @@ function recover(copy: Draft): void {
   const writing = ++revision;
   showStatus('Saving…', 'busy');
   const seq = writeBackup(copy, base);
-  saving = saving.catch(() => {}).then(() => saveDraft(copy, true)).then(
-    () => {
-      if (writing !== revision) return;
-      if (seq !== null) clearBackup(copy.key, seq);
-      showStatus('Saved on this device', 'ok');
-    },
-    () => {
-      if (writing === revision) showStatus('Couldn’t save on this device. Copy your text before you leave.', 'error');
-    },
-  );
+  saving = saving
+    .catch(() => {})
+    .then(() => saveDraft(copy, true))
+    .then(
+      () => {
+        if (writing !== revision) return;
+        if (seq !== null) clearBackup(copy.key, seq);
+        showStatus('Saved on this device', 'ok');
+      },
+      () => {
+        if (writing === revision)
+          showStatus('Couldn’t save on this device. Copy your text before you leave.', 'error');
+      },
+    );
 }
 
 // Let a desktop writer start immediately. Don't refocus after asynchronous
@@ -581,7 +717,7 @@ try {
   if (latest) draft = { ...latest, key: draft.key };
   if (shareId) draft = { ...draft, slug: slug.value, visibility: visibility() };
   markdown.checked = draft.format === 'markdown';
-  base = contentOf(draft.source, draft.slug, draft.visibility, draft.format);
+  base = contentOf(draft.source, draft.slug, draft.visibility, draft.format, draft);
   if (shareId && draft.base !== Number(form.dataset.base) && !draft.pending) {
     showFailure({ code: 'conflict', current: Number(form.dataset.base) });
   }
@@ -602,11 +738,13 @@ try {
   }
   slug.value = draft.slug;
   setVisibility(draft.visibility);
+  await photos.load(draft, 'open');
   if (draft.validated) validate(false);
   else if (slug.value) checkSlugSoon();
   updateCount();
   ready = true;
-  if (typed) void save().catch(() => {});
+  // Text and files can also arrive while the recovered Blobs are loading.
+  if (note.value !== draft.source || freshFiles()) void save().catch(() => {});
   else if (backup) recover(draft);
   else showStatus(stored ? 'Saved on this device' : '', 'ok');
 } catch {

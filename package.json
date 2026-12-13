@@ -12,17 +12,21 @@
     "build": "astro build",
     "start": "node --env-file-if-exists=.env dist/server/entry.mjs",
     "verify:01": "node scripts/verify.ts --slice 01",
+    "verify:03": "node scripts/verify.ts --slice 03",
     "verify:02": "node scripts/verify.ts --slice 02",
     "upgrade:02": "node --env-file-if-exists=.env scripts/upgrade-02.ts",
-    "cleanup:shares": "node --env-file-if-exists=.env scripts/cleanup-shares.ts"
+    "cleanup:shares": "node --env-file-if-exists=.env scripts/cleanup-shares.ts",
+    "setup:storage": "node --env-file-if-exists=.env scripts/setup-storage.ts"
   },
   "dependencies": {
     "@astrojs/node": "11.2.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.0",
+    "argon2": "0.45.3",
     "astro": "7.5.0",
     "mdast-util-from-markdown": "2.1.0",
-    "postgres": "4.3.0"
+    "postgres": "4.3.0",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",

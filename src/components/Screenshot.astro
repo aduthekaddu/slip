@@ -1,0 +1,7 @@
+---
+import type {DisplayImage} from '../lib/images.ts';
+interface Props { image:DisplayImage; root:string; }
+const {image,root}=Astro.props;
+---
+<img class="screenshot" alt={image.alt} src={root+'/'+image.imageId} width={image.width} height={image.height}
+ loading={image.position>900?'lazy':'eager'} decoding="async" />

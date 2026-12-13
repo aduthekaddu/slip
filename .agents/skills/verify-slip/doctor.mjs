@@ -7,7 +7,7 @@ const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 assert.equal(report.revision, head, 'Report belongs to a different revision');
 const slice = process.argv[3] ?? report.slice;
-assert(['01', '02'].includes(slice) && slice === report.slice, 'Wrong slice');
+assert(['01', '02', '03'].includes(slice) && slice === report.slice, 'Wrong slice');
 const directory = 'tests/slice-' + slice;
 const known = readdirSync(directory)
   .filter((f) => f.endsWith('.spec.ts'))
@@ -23,6 +23,13 @@ assert.deepEqual(
   'Missing or unexpected cases',
 );
 const counts = {
+  'screenshot-upload': 2,
+  'stage-cleanup': 2,
+  'screenshot-draft': 4,
+  'screenshot-receipts': 4,
+  'screenshot-selection': 7,
+  'delete-images': 2,
+  'screenshot-versions': 2,
   'publish-recovery': 6,
   'two-tabs': 2,
   'writing-surface': 4,
@@ -44,6 +51,8 @@ for (const item of report.cases) {
 }
 const checks = [...report.steps, ...report.preflight];
 const required = ['build', 'stack', 'upgrade 02', 'app', 'editor loads', 'Postgres answers', 'test inbox answers'];
+if (slice === '03') required.push('private Storage', 'HTTPS and confirmed identities');
+if (selected.includes('upgrade-02')) required.push('migrate 02');
 if (selected.includes('upgrade-01')) required.push('migrate 01', 'repeat upgrade 02');
 for (const name of required)
   assert(
@@ -51,7 +60,12 @@ for (const name of required)
     name,
   );
 assert(checks.every((check) => check.ok));
-assert.deepEqual(report.cleanup, { app: 'stopped', stack: 'removed', work: 'removed' });
+assert.deepEqual(report.cleanup, {
+  ...(slice === '03' ? { https: 'stopped', relay: 'stopped' } : {}),
+  app: 'stopped',
+  stack: 'removed',
+  work: 'removed',
+});
 assert.equal(report.scan.ok, true, 'Secret scan failed');
 assert.deepEqual(report.scan.hits, []);
 assert.deepEqual(report.errors, []);

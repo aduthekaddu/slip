@@ -14,11 +14,14 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import postgres from 'postgres';
-import { seedLegacy } from '../tests/support/upgrade.ts';
+import { storageRelay } from './relay.ts';
+import { secureOrigin } from './loopback.ts';
+import { storage, setup, bucket } from './bucket.ts';
+import { seedLegacy, seedMarkdown } from '../tests/support/upgrade.ts';
 
 type Secret = { category: string; value: string };
 type Check = { name: string; ok: boolean; durationMs: number; detail: string };
-type Stack = { apiUrl: string; dbUrl: string; mailpitUrl: string; publishableKey: string };
+type Stack = { storageKey?: string; apiUrl: string; dbUrl: string; mailpitUrl: string; publishableKey: string };
 type RunOptions = {
   cwd: string;
   log: string;
@@ -59,7 +62,7 @@ type Report = {
   steps: Check[];
   preflight: Check[];
   cases: CaseOutcome[];
-  cleanup: { app: string; stack: string; work: string };
+  cleanup: { relay?: string; https?: string; app: string; stack: string; work: string };
   scan: { ok: boolean; hits: ScanHit[] };
   errors: string[];
 };
@@ -122,6 +125,8 @@ const publishLimit = 5;
 const publishWindowSeconds = 600;
 
 const state = {
+  relay: null as Awaited<ReturnType<typeof storageRelay>> | null,
+  secure: null as Awaited<ReturnType<typeof secureOrigin>> | null,
   slice: '',
   cases: [] as string[],
   command: '',
@@ -229,7 +234,14 @@ function escapeHtml(text: string): string {
 
 // A recorded value can surface raw, JSON-escaped, HTML-escaped, or URL-encoded.
 function forms(value: string): string[] {
-  const all = [value, JSON.stringify(value).slice(1, -1), escapeHtml(value), encodeURIComponent(value)];
+  const all = [
+    value,
+    JSON.stringify(value).slice(1, -1),
+    escapeHtml(value),
+    encodeURIComponent(value),
+    encodeURIComponent(encodeURIComponent(value)),
+    new URLSearchParams({ q: value }).toString().slice(2),
+  ];
   return [...new Set(all)].filter((form) => form.length >= minSecretLength);
 }
 
@@ -376,7 +388,8 @@ function gitState(): void {
 
 async function buildApp(): Promise<string> {
   const result = await run('npm', ['run', 'build'], { cwd: repo, log: 'build.log', timeoutMs: 600_000 });
-  if (result.code !== 0) throw new Error(`npm run build failed (${describeExit(result)}).\n${await tail('build.log')}`);
+  if (result.code !== 0)
+    throw new Error(`npm run build failed (${describeExit(result)}).\n${await tail('build.log')}`);
   return 'npm run build';
 }
 
@@ -411,17 +424,24 @@ async function checkStackPorts(): Promise<void> {
     if (!free) busy.push(`${port} (${path})`);
   }
   if (busy.length) {
-    throw new Error(`Another process holds port ${busy.join(', ')}, which the stack publishes. Free it and rerun.`);
+    throw new Error(
+      `Another process holds port ${busy.join(', ')}, which the stack publishes. Free it and rerun.`,
+    );
   }
 }
 
 const legacy = () => state.slice === '02' && state.cases.includes('upgrade-01');
-const original = ['20261211164142_publish_text.sql','20261212120000_publish_receipts.sql'];
+const upgrading = () => state.slice === '03' && state.cases.includes('upgrade-02');
+const original = ['20261211164142_publish_text.sql', '20261212120000_publish_receipts.sql'];
 
 async function startStack(origin: string): Promise<string> {
   const config = JSON.parse(await readFile(join(repo, 'supabase/config.json'), 'utf8')) as Record<string, unknown>;
   setPath(config, 'project_id', stackProject);
   for (const [path, port] of stackPorts) setPath(config, path, port);
+  setPath(config, 'storage.enabled', state.slice === '03');
+  if (state.slice === '03') {
+    setPath(config, 'auth.email.enable_confirmations', true);
+  }
   setPath(config, 'auth.site_url', origin);
   setPath(config, 'auth.additional_redirect_urls', [`${origin}/**`]);
   for (const [path, limit] of authLimits) setPath(config, path, limit);
@@ -429,14 +449,30 @@ async function startStack(origin: string): Promise<string> {
   await writeFile(join(state.stackDir, 'supabase/config.json'), `${JSON.stringify(config, null, 2)}\n`);
   if (existsSync(join(repo, 'supabase/migrations'))) {
     await cp(join(repo, 'supabase/migrations'), join(state.stackDir, 'supabase/migrations'), {
-      recursive: true, filter: path => !legacy() || !path.endsWith('.sql') || original.includes(basename(path)),
+      recursive: true,
+      filter: (path) =>
+        (!legacy() && !upgrading()) ||
+        !path.endsWith('.sql') ||
+        original.includes(basename(path)) ||
+        (upgrading() && basename(path) === '20261213010000_markdown_and_my_shares.sql'),
     });
   }
 
   await supabase(['stop', '--project-id', stackProject, '--no-backup'], 120_000);
   await checkStackPorts();
   state.stackUsed = true;
-  const started = await supabase(['start', '--workdir', state.stackDir, '-x', excludedServices], 900_000);
+  const started = await supabase(
+    [
+      'start',
+      '--workdir',
+      state.stackDir,
+      '-x',
+      state.slice === '03'
+        ? excludedServices.replace('storage-api,', '').replace(',postgrest', '')
+        : excludedServices,
+    ],
+    900_000,
+  );
   if (started.code !== 0) {
     throw new Error(`supabase start failed (${describeExit(started)}).\n${await tail('supabase.log')}`);
   }
@@ -462,6 +498,7 @@ async function startStack(origin: string): Promise<string> {
     throw new Error(`supabase status has no ${keys.join(' or ')}.`);
   };
   state.stack = {
+    storageKey: state.slice === '03' ? read('SERVICE_ROLE_KEY') : undefined,
     apiUrl: read('API_URL'),
     dbUrl: read('DB_URL'),
     mailpitUrl: read('MAILPIT_URL', 'INBUCKET_URL'),
@@ -470,7 +507,7 @@ async function startStack(origin: string): Promise<string> {
   if (legacy()) {
     const fixture = await seedLegacy(state.stack, read('SERVICE_ROLE_KEY'), state.secret);
     for (const value of [fixture.token, fixture.latest, fixture.pending.source, fixture.publicSource]) {
-      state.credentials.push({category:'legacy fixture',value});
+      state.credentials.push({ category: 'legacy fixture', value });
     }
     state.fixture = JSON.stringify(fixture);
   }
@@ -486,7 +523,10 @@ async function startApp(origin: string, port: number, stack: Stack): Promise<str
     HOST: '127.0.0.1',
     PORT: String(port),
     SLIP_ORIGIN: origin,
-    SUPABASE_URL: stack.apiUrl,
+    SUPABASE_URL: state.relay?.url ?? stack.apiUrl,
+    SLIP_STORAGE_KEY: stack.storageKey,
+    SLIP_UNLOCK_LIMIT: '2',
+    SLIP_UPLOAD_LIMIT: '14',
     SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     DATABASE_URL: stack.dbUrl,
     SLIP_SECRET: secret,
@@ -579,6 +619,10 @@ async function runCases(origin: string, stack: Stack): Promise<void> {
       env: {
         ...process.env,
         FORCE_COLOR: '0',
+        ...state.secure?.env,
+        SLIP_STORAGE_KEY: stack.storageKey,
+        SUPABASE_URL: state.relay?.url ?? stack.apiUrl,
+        SLIP_RELAY: state.relay?.control,
         SLIP_BASE_URL: origin,
         SLIP_UPGRADE_FIXTURE: state.fixture,
         SLIP_PLAYWRIGHT_REPORT: join(state.workDir, 'playwright.json'),
@@ -598,29 +642,103 @@ async function execute(): Promise<void> {
   gitState();
   if (!(await step('build', buildApp))) return;
   const port = await freePort();
-  const origin = `http://127.0.0.1:${port}`;
-  state.credentials.push({ category:'credential', value:state.secret });
+  if (state.slice === '03') state.secure = await secureOrigin(state.workDir, port);
+  const origin = state.secure?.origin ?? `http://127.0.0.1:${port}`;
+  state.credentials.push({ category: 'credential', value: state.secret });
   if (!(await step('stack', () => startStack(origin)))) return;
   const stack = state.stack;
   if (!stack) return;
-  if (legacy() && !(await step('migrate 01', async () => {
-    await cp(join(repo, 'supabase/migrations'), join(state.stackDir, 'supabase/migrations'), {recursive:true});
-    const result = await supabase(['migration','up','--local','--workdir',state.stackDir],120_000);
-    if (result.code !== 0) throw Error('Local migration failed');
-    return 'Local Auth account and original receipts seeded before pending migrations';
-  }))) return;
-  for (const name of legacy() ? ['upgrade 02','repeat upgrade 02'] : ['upgrade 02']) {
-    if (!(await step(name, async () => {
-      const result = await run('npm',['run','upgrade:02'], {
-        cwd:repo, log:'upgrade.log', timeoutMs:60_000,
-        env:{...process.env,DATABASE_URL:stack.dbUrl,SLIP_SECRET:state.secret},
+  if (
+    legacy() &&
+    !(await step('migrate 01', async () => {
+      await cp(join(repo, 'supabase/migrations'), join(state.stackDir, 'supabase/migrations'), {
+        recursive: true,
       });
-      if (result.code !== 0) throw Error('Offline upgrade failed: ' + describeExit(result));
-      return 'Server upgrade completed';
-    }))) return;
+      const result = await supabase(['migration', 'up', '--local', '--workdir', state.stackDir], 120_000);
+      if (result.code !== 0) throw Error('Local migration failed');
+      return 'Local Auth account and original receipts seeded before pending migrations';
+    }))
+  )
+    return;
+  for (const name of legacy() ? ['upgrade 02', 'repeat upgrade 02'] : ['upgrade 02']) {
+    if (
+      !(await step(name, async () => {
+        const result = await run('npm', ['run', 'upgrade:02'], {
+          cwd: repo,
+          log: 'upgrade.log',
+          timeoutMs: 60_000,
+          env: { ...process.env, DATABASE_URL: stack.dbUrl, SLIP_SECRET: state.secret },
+        });
+        if (result.code !== 0) throw Error('Offline upgrade failed: ' + describeExit(result));
+        return 'Server upgrade completed';
+      }))
+    )
+      return;
+  }
+  if (
+    upgrading() &&
+    !(await step('migrate 02', async () => {
+      const fixture = await seedMarkdown(stack, stack.storageKey!, state.secret);
+      for (const value of [fixture.token, fixture.email, fixture.pending.source, fixture.edit.source]) {
+        state.credentials.push({ category: 'legacy fixture', value });
+      }
+      state.fixture = JSON.stringify(fixture);
+      await cp(join(repo, 'supabase/migrations'), join(state.stackDir, 'supabase/migrations'), {
+        recursive: true,
+      });
+      const result = await supabase(['migration', 'up', '--local', '--workdir', state.stackDir], 120_000);
+      if (result.code !== 0) throw Error('Local migration failed');
+      return 'Migrated 02 link, Markdown, quota and receipts';
+    }))
+  )
+    return;
+  if (state.secure) {
+    state.relay = await storageRelay(stack.apiUrl);
+    state.credentials.push({ category: 'relay', value: state.relay.control });
   }
   if (!(await step('app', () => startApp(origin, port, stack)))) return;
   await runPreflight(origin, stack);
+  if (state.secure && stack.storageKey) {
+    const key = stack.storageKey;
+    await step(
+      'private Storage',
+      async () => {
+        if (!stack.apiUrl.startsWith('http://127.0.0.1:')) throw Error('Local stack required');
+        await setup(stack.apiUrl, key);
+        const files = await setup(stack.apiUrl, key);
+        const sample = randomBytes(32),
+          path = 'probe/' + randomBytes(16).toString('hex');
+        if ((await files.upload(path, sample, { contentType: 'image/png' })).error) throw Error('Upload failed');
+        const { data } = await files.download(path);
+        if (!data || !sample.equals(Buffer.from(await data.arrayBuffer()))) throw Error('Download failed');
+        if (!(await storage(stack.apiUrl, stack.publishableKey).from(bucket).download(path)).error)
+          throw Error('Anonymous read');
+        if ((await files.remove([path])).error || (await files.download(path)).data) throw Error('Removal failed');
+        return 'Private upload, equal bytes, anonymous denial, removal';
+      },
+      state.preflight,
+    );
+    await step(
+      'HTTPS and confirmed identities',
+      async () => {
+        const result = await run(process.execPath, ['tests/support/confirmed.ts'], {
+          cwd: repo,
+          log: 'confirmed.log',
+          timeoutMs: 90000,
+          env: {
+            ...process.env,
+            ...state.secure!.env,
+            SLIP_BASE_URL: origin,
+            DATABASE_URL: stack.dbUrl,
+            MAILPIT_URL: stack.mailpitUrl,
+          },
+        });
+        if (result.code !== 0) throw Error('HTTPS or confirmed account probe failed');
+        return 'Two distinct pending accounts confirmed via inbox, secure HTTP-only Lax sessions';
+      },
+      state.preflight,
+    );
+  }
   if (state.preflight.every((check) => check.ok)) await runCases(origin, stack);
 }
 
@@ -683,7 +801,12 @@ async function recordedSecrets(): Promise<Secret[]> {
   return secrets;
 }
 
-function walk(suites: PwSuite[], titles: string[], visit: (spec: PwSpec, titles: string[]) => void, top = true): void {
+function walk(
+  suites: PwSuite[],
+  titles: string[],
+  visit: (spec: PwSpec, titles: string[]) => void,
+  top = true,
+): void {
   for (const suite of suites) {
     // Top-level suites are files; nested suites are describe blocks.
     const path = top ? titles : [...titles, suite.title];
@@ -722,7 +845,9 @@ async function collectCases(secrets: Secret[]): Promise<{ cases: CaseOutcome[]; 
         return true;
       });
       const pick = (type: string): string[] =>
-        annotations.filter((annotation) => annotation.type === type).map((annotation) => annotation.description ?? '');
+        annotations
+          .filter((annotation) => annotation.type === type)
+          .map((annotation) => annotation.description ?? '');
       const error = result?.error ?? result?.errors?.[0];
       const where = result?.errorLocation ?? error?.location;
       const failed = result !== undefined && result.status !== 'passed';
@@ -789,6 +914,8 @@ function finish(): Promise<void> {
 
 async function finishRun(): Promise<void> {
   for (const child of state.children) child.kill('SIGTERM');
+  await state.secure?.stop();
+  await state.relay?.stop();
   const app = await stopApp();
   const stack = await stopStack();
   const secrets = [...state.credentials, ...(await recordedSecrets())];
@@ -825,7 +952,13 @@ async function finishRun(): Promise<void> {
     steps: redactDeep(state.steps, secrets),
     preflight: redactDeep(state.preflight, secrets),
     cases,
-    cleanup: { app, stack, work },
+    cleanup: {
+      ...(state.secure ? { https: 'stopped' } : {}),
+      ...(state.relay ? { relay: 'stopped' } : {}),
+      app,
+      stack,
+      work,
+    },
     scan: { ok: hits.length === 0, hits },
     errors: allErrors,
   };

@@ -1,0 +1,47 @@
+<form class="management" id="unlock" method="post">
+  <h1>Enter password</h1>
+  <label for="unlock-password">Password</label>
+  <div class="row">
+    <input type="password" class="field" id="unlock-password" autocomplete="current-password" required />
+    <button type="submit" class="primary">
+      Unlock
+    </button>
+  </div>
+  <p class="error" role="alert"></p>
+</form>
+<script>
+  const form = document.querySelector<HTMLFormElement>('#unlock')!;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const field = form.querySelector('input')!,
+      error = form.querySelector('p')!,
+      button = form.querySelector('button')!;
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const path = location.pathname.replace(/\/v\/\d+\/?$|\/$/, '');
+      const body = JSON.stringify({ password: field.value });
+      field.value = '';
+      const response = await fetch(path + '/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      if (response.ok) {
+        location.reload();
+        return;
+      }
+      error.textContent =
+        response.status === 429
+          ? 'Too many attempts. Try again in ' + response.headers.get('Retry-After') + ' seconds.'
+          : response.status === 403
+            ? 'Incorrect password. Try again.'
+            : 'Couldn’t unlock this link. Check the address and try again.';
+    } catch {
+      error.textContent = 'Check your connection and try again.';
+    } finally {
+      button.disabled = false;
+      field.focus();
+    }
+  });
+</script>

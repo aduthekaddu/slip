@@ -1,14 +1,19 @@
 ---
+import Screenshot from './Screenshot.astro';
+import type {DisplayImage} from '../lib/images.ts';
 import type { Nodes } from 'mdast';
 import { destination, linkDefinitions, tagFor } from '../lib/server/markdown.ts';
-interface Props { nodes: Nodes[]; definitions?: Map<string, string> }
-const { nodes, definitions = linkDefinitions(nodes) } = Astro.props;
+interface Props { images:DisplayImage[]; root:string; nodes: Nodes[]; definitions?: Map<string, string> }
+const { images,root,nodes, definitions = linkDefinitions(nodes) } = Astro.props;
 ---
 {nodes.map(node => {
   switch (node.type) {
     case 'text':
     case 'html': return node.value;
-    case 'image':
+    case 'image': {
+      const image=images.find(i=>i.position===node.position?.start.offset && node.url==='slip:'+i.slot);
+      return image?<Screenshot image={image} root={root}/>:node.alt??'';
+    }
     case 'imageReference': return node.alt ?? '';
     case 'break': return <br />;
     case 'thematicBreak': return <hr />;
@@ -25,13 +30,13 @@ const { nodes, definitions = linkDefinitions(nodes) } = Astro.props;
     case 'linkReference': {
       const url = node.type === 'link' ? node.url : definitions.get(node.identifier);
       const href = url && destination(url);
-      return href ? <a href={href} rel="noreferrer"><Astro.self nodes={node.children} definitions={definitions} /></a>
-                  : <Astro.self nodes={node.children} definitions={definitions} />;
+      return href ? <a href={href} rel="noreferrer"><Astro.self images={images} root={root} nodes={node.children} definitions={definitions} /></a>
+                  : <Astro.self images={images} root={root} nodes={node.children} definitions={definitions} />;
     }
     default: {
       if (!('children' in node)) return null;
       const Tag = tagFor(node);
-      return <Tag><Astro.self nodes={node.children} definitions={definitions} /></Tag>;
+      return <Tag><Astro.self images={images} root={root} nodes={node.children} definitions={definitions} /></Tag>;
     }
   }
 })}

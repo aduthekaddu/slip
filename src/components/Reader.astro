@@ -1,5 +1,6 @@
 ---
 import type { ShortNote } from '../lib/server/read.ts';
+import Screenshot from './Screenshot.astro';
 import Markdown from './Markdown.astro';
 import { parseMarkdown } from '../lib/server/markdown.ts';
 import LocalDate from './Date.astro';
@@ -13,6 +14,7 @@ interface Props {
 }
 
 const { note, editPath, preview = false, enabled = true } = Astro.props;
+const root=(preview?'/my-shares/'+note.slug:Astro.params.token?'/l/'+Astro.params.token:'/share/'+note.slug)+'/v/'+note.version+'/images';
 const recover = preview || (note.visibility === 'link' && Astro.params.slug);
 ---
 <article class="reader" data-version={note.version} data-share={recover ? note.id : undefined}
@@ -22,7 +24,7 @@ const recover = preview || (note.visibility === 'link' && Astro.params.slug);
     <CopyButton id="copy-note" pending />
   </div>}
   <div class:list={['note', {markdown: note.format === 'markdown'}]} id="reader-note">{note.format === 'markdown'
-    ? <Markdown nodes={parseMarkdown(note.source)} /> : note.source}</div>
+    ? <Markdown nodes={parseMarkdown(note.source)} images={note.images} root={root} /> : note.images.length?<>{note.images.map((image,index)=><>{note.source.slice(note.images[index-1]?.ending??0,image.position)}<Screenshot image={image} root={root}/></>)}{note.source.slice(note.images.at(-1)!.ending)}</>:note.source}</div>
   <p class="metadata">Version {note.version} · <LocalDate value={note.publishedAt} />
     {enabled && <>
       <a id="raw" hidden>Raw</a>

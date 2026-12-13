@@ -1,6 +1,6 @@
 ---
 name: verify-slip
-description: Verify Slip’s browser editor, email sign-in, publishing, readers and owner edits with Chromium and disposable local Supabase. Use for slices 01 and 02 including Markdown, owner history, access, upgrade, cleanup and CI failures.
+description: Verify Slip’s browser editor, email sign-in, publishing, readers and owner edits with Chromium and disposable local Supabase. Use for slices 01, 02 and 03 including Markdown, owner history, access, upgrade, cleanup, private invitations, password grants, screenshots and CI failures.
 ---
 
 # Verify Slip
@@ -18,13 +18,17 @@ npx playwright install chromium
 npm run check
 npm run verify:01
 npm run verify:02
+npm run verify:03
 ```
 
 On fresh Ubuntu runners use `npx playwright install --with-deps chromium`.
 Each verification command builds the server, migrates a disposable stack,
 sets up Auth and Mailpit, generates local settings and starts Slip on a free
 loopback port. No .env or manual seed is needed. Cases create their own data.
-Require all three preflight checks before trusting browser results.
+Require all three preflight checks for text runs. For 03 install OpenSSL and
+certutil (Ubuntu package `libnss3-tools`). The two additional checks require a
+private Storage round trip with anonymous denial and confirmed email sessions
+over loopback HTTPS. Use the temporary browser trust store. Never disable TLS checks.
 
 ## Doctor
 
@@ -66,5 +70,5 @@ Preserve the report and check that it still opens after teardown.
 
 ## Helpers
 
-Both verification commands call `scripts/verify.ts`. It supplies the settings required
+All three verification commands call `scripts/verify.ts`. It supplies the settings required
 by `playwright.config.ts`. Run every case through its slice command. The runner invokes the offline upgrade with its own temporary database and secret.

@@ -49,12 +49,13 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       aria-describedby="note-error published-hint" readonly={!!edit}>{initialText}</textarea>
   </div>
 
+  <div id="attachments" data-images={edit?JSON.stringify(edit.images.map(({slot,alt,imageId})=>({slot,alt,imageId}))):'[]'}></div>
   <div class="controls">
     <div class="settings">
       <button type="button" id="settings-toggle" aria-expanded="false" aria-controls="link-settings"
         title="Choose access and a short URL" disabled>
         Link settings <span aria-hidden="true">·</span>
-        <span id="access-label">{edit?.visibility === 'public' ? 'Public' : 'Link-only'}</span>
+        <span id="access-label">{edit?.visibility === 'private'?'Private':edit?.visibility === 'public' ? 'Public' : 'Link-only'}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
           <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
         </svg>
@@ -63,13 +64,14 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
         <fieldset id="access" disabled={!!edit}>
           <legend class="vh">Who can open it</legend>
           <label>
-            <input type="radio" name="visibility" value="link" checked={edit?.visibility !== 'public'} aria-describedby="access-desc" />
+            <input type="radio" name="visibility" value="link" checked={!edit || edit.visibility === 'link'} aria-describedby="access-desc" />
             Link-only
           </label>
           <label>
             <input type="radio" name="visibility" value="public" checked={edit?.visibility === 'public'} aria-describedby="access-desc" />
             Public
           </label>
+          <label><input type="radio" name="visibility" value="private" checked={edit?.visibility === 'private'} aria-describedby="access-desc" /> Private</label>
           <p id="access-desc"></p>
         </fieldset>
         <div class="slug">
@@ -85,6 +87,8 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
           </div>
         </div>
         <label class="format"><input id="markdown" type="checkbox" checked={edit?.format === 'markdown'} /> Render as Markdown</label>
+        <label class="picker" for="screenshots">Add screenshot</label>
+        <input id="screenshots" class="vh" type="file" accept="image/png,image/jpeg,image/webp" multiple />
       </div>
     </div>
     <p class="error" id="note-error" role="alert"></p>

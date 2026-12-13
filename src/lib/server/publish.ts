@@ -1,3 +1,4 @@
+import { parseImages, validateStages, promote, type Manifest } from './attachments.ts';
 import { SLIP_SECRET } from 'astro:env/server';
 import { createHash } from 'node:crypto';
 import type { TransactionSql } from 'postgres';
@@ -16,14 +17,16 @@ import { destination, issue, lockOwner, type Destination } from './links.ts';
 import { positiveInt, uuid } from './http.ts';
 
 type Content = { source: string; format: Format };
-type Written = Content & { legacy: boolean };
+type Written = Content & { legacy: boolean; images?: Manifest };
 type Command = { requestId: string; hash: Buffer } & (
   | { kind: 'restore'; shareId: string; base: number; fromVersion: number }
   | (Written & { kind: 'create'; slug: string | null; visibility: Visibility })
   | (Written & { kind: 'edit'; shareId: string; base: number })
 );
 type ParsedPublish =
-  { ok: true; command: Command } | { ok: false; status: 400 } | { ok: false; status: 422; failure: PublishFailure };
+  | { ok: true; command: Command }
+  | { ok: false; status: 400 }
+  | { ok: false; status: 422; failure: PublishFailure };
 type Share = { id: string; slug: string; visibility: Visibility; version: number };
 const candidateKey = slugKey(SLIP_SECRET);
 
@@ -42,10 +45,18 @@ function fingerprint(...fields: unknown[]): Buffer {
 
 export function parsePublishRequest(body: unknown): ParsedPublish {
   if (typeof body !== 'object' || body === null) return { ok: false, status: 400 };
-  const { kind, requestId, source, slug, visibility, shareId, base, format, fromVersion } = body as Record<
-    string,
-    unknown
-  >;
+  const {
+    kind,
+    requestId,
+    source,
+    slug,
+    visibility,
+    shareId,
+    base,
+    format,
+    fromVersion,
+    images: input,
+  } = body as Record<string, unknown>;
   if (typeof requestId !== 'string' || !uuid.test(requestId)) return { ok: false, status: 400 };
   if (kind === 'restore') {
     const allowed = ['kind', 'requestId', 'expectedAccount', 'shareId', 'base', 'fromVersion'];
@@ -59,7 +70,14 @@ export function parsePublishRequest(body: unknown): ParsedPublish {
       return { ok: false, status: 400 };
     return {
       ok: true,
-      command: { kind, requestId, shareId, base, fromVersion, hash: fingerprint(kind, shareId, base, fromVersion) },
+      command: {
+        kind,
+        requestId,
+        shareId,
+        base,
+        fromVersion,
+        hash: fingerprint(kind, shareId, base, fromVersion),
+      },
     };
   }
   if (typeof source !== 'string') {
@@ -69,14 +87,22 @@ export function parsePublishRequest(body: unknown): ParsedPublish {
   if (format !== undefined && format !== 'markdown' && format !== 'plain') {
     return { ok: false, status: 422, failure: { code: 'invalid', fields: { format: 'unknown' } } };
   }
+  const images = input === undefined ? undefined : parseImages(input, source, format === 'markdown');
+  if (images === null)
+    return { ok: false, status: 422, failure: { code: 'invalid', fields: { images: 'invalid' } } };
   const common = {
+    images,
     requestId: requestId.toLowerCase(),
     source,
     format: (format ?? 'plain') as Format,
     legacy: format === undefined,
   };
   // Preserve the exact old JSON tuple when publishing or retrying plain text.
-  const suffix = format === 'markdown' ? [format] : [];
+  const suffix: unknown[] = format === 'markdown' ? [format] : [];
+  if (images?.length)
+    suffix.push(
+      images.map((i) => [i.slot, i.alt, i.position, i.imageId ?? null, i.fileId ?? null, i.digest ?? null]),
+    );
   if (kind === 'edit') {
     if (typeof shareId !== 'string' || !uuid.test(shareId) || !positiveInt(base)) {
       return { ok: false, status: 400 };
@@ -87,7 +113,8 @@ export function parsePublishRequest(body: unknown): ParsedPublish {
       command: { ...common, kind, shareId, base, hash: fingerprint(kind, shareId, base, source, ...suffix) },
     };
   }
-  if (kind !== 'create' || typeof slug !== 'string' || !isVisibility(visibility)) return { ok: false, status: 400 };
+  if (kind !== 'create' || typeof slug !== 'string' || !isVisibility(visibility))
+    return { ok: false, status: 400 };
   const field = readSlugField(slug);
   if (problem || !field.ok) {
     const fields = { ...(problem && { source: problem }), ...(!field.ok && { slug: field.problem }) };
@@ -117,7 +144,12 @@ async function replay(
   return { shareId: id, slug, visibility, version, url, replayed: true };
 }
 
-async function claim(sql: TransactionSql, owner: string, command: Extract<Command, { kind: 'create' }>, key: Buffer) {
+async function claim(
+  sql: TransactionSql,
+  owner: string,
+  command: Extract<Command, { kind: 'create' }>,
+  key: Buffer,
+) {
   for (let attempt = 0; ; attempt++) {
     const slug = command.slug ?? slugCandidate(candidateKey, owner, command.requestId, attempt);
     const rows = await sql`insert into slip.slug_reservations(slug,claim_key)
@@ -142,7 +174,10 @@ export async function publish(owner: string, command: Command): Promise<PublishS
     // A committed create whose receipt has been cleaned up must never fall
     // through to the next generated candidate.
     const key = claimKey(SLIP_SECRET, owner, command.requestId);
-    if (command.kind === 'create' && (await sql`select 1 from slip.slug_reservations where claim_key=${key}`).length) {
+    if (
+      command.kind === 'create' &&
+      (await sql`select 1 from slip.slug_reservations where claim_key=${key}`).length
+    ) {
       return { code: 'not_found' };
     }
 
@@ -162,6 +197,26 @@ export async function publish(owner: string, command: Command): Promise<PublishS
     const [usage] = await sql`select count(*)::int as used from slip.publish_events where owner_id=${owner}`;
     if (usage.used >= limit) return { code: 'rate_limited' };
 
+    if (command.kind !== 'create' && current && current.version !== command.base)
+      return { code: 'conflict', current: current.version };
+    if (
+      command.kind === 'edit' &&
+      command.images === undefined &&
+      (await sql`select 1 from slip.version_images where share_id=${command.shareId} and version=${command.base}`)
+        .length
+    )
+      return { code: 'refresh_required' };
+    if (command.kind !== 'restore' && command.images) {
+      const failure = await validateStages(
+        sql,
+        owner,
+        command.requestId,
+        command.images,
+        current?.id ?? null,
+        current?.version ?? null,
+      );
+      if (failure) return failure;
+    }
     if (command.kind === 'create') {
       const created = await claim(sql, owner, command, key);
       if (!created) return { code: 'slug_taken' };
@@ -196,6 +251,11 @@ export async function publish(owner: string, command: Command): Promise<PublishS
     const { id, slug, visibility, version } = share;
     await sql`insert into slip.versions (share_id, number, source, format, published_at)
       values (${id}, ${version}, ${content.source}, ${content.format}, clock_timestamp())`;
+    if (command.kind === 'restore') {
+      await sql`insert into slip.version_images(share_id,version,slot,image_id,position,ending,alt)
+        select share_id,${version},slot,image_id,position,ending,alt from slip.version_images
+        where share_id=${id} and version=${command.fromVersion}`;
+    } else if (command.images?.length) await promote(sql, owner, command.requestId, command.images, id, version);
     const { url, linkId } = await destination(sql, owner, id, version);
     await sql`insert into slip.publish_receipts (owner_id,request_id,payload_hash,share_id,version,link_id,destination)
       values (${owner},${command.requestId},${command.hash},${id},${version},${linkId},${url ? visibility : 'disabled'})`;

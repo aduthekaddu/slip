@@ -5,6 +5,14 @@ import { defineConfig, envField } from 'astro/config';
 // server starts and never inlines them into the build.
 export default defineConfig({
   output: 'server',
+  // Astro checks multipart Origin against the trusted address behind the TLS proxy.
+  security: {
+    allowedDomains: [
+      { hostname: '127.0.0.1' },
+      { hostname: 'localhost' },
+      ...(process.env.SLIP_ORIGIN ? [{ hostname: new URL(process.env.SLIP_ORIGIN).hostname }] : []),
+    ],
+  },
   adapter: node({ mode: 'standalone' }),
   env: {
     schema: {

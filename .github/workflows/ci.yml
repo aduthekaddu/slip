@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slice: ['01', '02']
+        slice: ['01', '02', '03']
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -26,6 +26,9 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+      - name: Install local HTTPS tools
+        if: matrix.slice == '03'
+        run: sudo apt-get update && sudo apt-get install -y openssl libnss3-tools
       - run: npm ci
       - run: npm run check
       - run: npx playwright install --with-deps chromium

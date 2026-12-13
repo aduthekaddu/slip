@@ -4,7 +4,14 @@ import { db } from '../../../lib/server/db.ts';
 import { json, readJson, refuseJsonRequest, positiveInt, uuid } from '../../../lib/server/http.ts';
 import { destination, issue, lockOwner, retire } from '../../../lib/server/links.ts';
 
+import { addressOf, lockAddress } from '../../../lib/server/invitations.ts';
+import { makeHash, validPassword } from '../../../lib/server/passwords.ts';
+import { secureCookies } from '../../../lib/server/http.ts';
 const fields = {
+  'set-password': ['password'],
+  'remove-password': [],
+  invite: ['email'],
+  'remove-invite': ['email'],
   'set-expiry': ['expiresAt'],
   'clear-expiry': [],
   visibility: ['visibility'],
@@ -53,8 +60,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
   if (action === 'set-expiry' && (!date || !Number.isFinite(+date) || date.toISOString() !== expiresAt))
     return badDate();
 
+  const email = addressOf(body.email);
+  const inviting = action === 'invite' || action === 'remove-invite';
+  if (inviting && (!email || email === locals.viewer.email))
+    return json({ code: 'invalid', fields: { email: 'invalid' } }, 422);
+  let encoded: string | null = null;
+  if (action === 'set-password') {
+    if (!secureCookies || !validPassword(body.password)) return json({ code: 'invalid' }, 422);
+    const [owned] =
+      await db()`select visibility,policy_revision from slip.shares where id=${shareId} and owner_id=${owner} and deleted_at is null`;
+    if (!owned) return json({ code: 'not_found' }, 404);
+    if (owned.visibility !== 'link' || owned.policy_revision !== policyRevision)
+      return json({ code: 'conflict' }, 409);
+    encoded = await makeHash(body.password);
+    if (!encoded) return json({ code: 'busy' }, 503);
+  }
   return db().begin(async (sql) => {
     await lockOwner(sql, owner);
+    if (inviting && email) await lockAddress(sql, email);
     const [s] = await sql<State[]>`
       select s.slug,s.current_version,s.visibility,s.policy_revision,s.revoked_at,s.expires_at,
         slip.enabled(s) as enabled,slip.policy_now() as now
@@ -67,6 +90,29 @@ export const POST: APIRoute = async ({ request, locals }) => {
     let next = s.visibility;
     let deleted = false;
     switch (action) {
+      case 'set-password':
+      case 'remove-password':
+        if (next !== 'link' || revoked) return conflict();
+        if (
+          !(
+            await sql`update slip.links set password_hash=${encoded} where share_id=${shareId} and retired_at is null
+           and (password_hash is not null or ${encoded}::text is not null)`
+          ).count
+        )
+          return conflict();
+        break;
+      case 'invite':
+      case 'remove-invite':
+        if (!email || next !== 'private') return conflict();
+        if (action === 'invite') {
+          const added = await sql`insert into slip.invitations(share_id,email,account_id)
+            values(${shareId},${email},(select v.account_id from slip.verified_accounts v join auth.users u on u.id=v.account_id
+               where v.email=${email} and lower(u.email)=v.email and u.email_confirmed_at is not null and u.deleted_at is null))
+            on conflict do nothing`;
+          if (!added.count) return conflict();
+        } else if (!(await sql`delete from slip.invitations where share_id=${shareId} and email=${email}`).count)
+          return conflict();
+        break;
       case 'set-expiry':
         if (!date || date <= s.now) return badDate();
         if (expiry && +date === +expiry) return conflict();
@@ -99,9 +145,23 @@ export const POST: APIRoute = async ({ request, locals }) => {
         return invalid();
     }
     const replace = action === 'replace-link';
+    if (deleted || next !== 'private') await sql`delete from slip.invitations where share_id=${shareId}`;
+    if (s.visibility === 'link') {
+      await sql`update slip.links set grant_revision=grant_revision+1 where share_id=${shareId} and retired_at is null`;
+      await sql`delete from slip.link_grants where share_id=${shareId}`;
+    }
+    if (deleted || next !== 'link')
+      await sql`update slip.links set password_hash=null where share_id=${shareId} and password_hash is not null`;
     if (deleted || revoked || next !== 'link' || replace) await retire(sql, shareId);
     if (!deleted && !revoked && next === 'link' && (replace || s.visibility !== next || s.revoked_at)) {
+      // At most the last revoked or just-replaced link can carry a password.
+      const [previous] =
+        await sql`select password_hash from slip.links where share_id=${shareId} and password_hash is not null`;
+      if (previous)
+        await sql`update slip.links set password_hash=null where share_id=${shareId} and password_hash is not null`;
       await issue(sql, owner, shareId);
+      if (previous)
+        await sql`update slip.links set password_hash=${previous.password_hash} where share_id=${shareId} and retired_at is null`;
     }
     await sql`update slip.shares set visibility=${next},expires_at=${expiry},revoked_at=${revoked},
       deleted_at=${deleted ? s.now : null},policy_revision=policy_revision+1 where id=${shareId}`;

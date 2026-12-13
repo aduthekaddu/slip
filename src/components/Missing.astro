@@ -1,5 +1,9 @@
+---
+import LibrarySignIn from './LibrarySignIn.astro';
+---
 <section class="missing">
   <h1>Nothing to read here</h1>
   <p>Check the address with the person who sent you the link.</p>
+  {!Astro.locals.viewer && <LibrarySignIn reader />}
   <a href="/">Write a note</a>
 </section>

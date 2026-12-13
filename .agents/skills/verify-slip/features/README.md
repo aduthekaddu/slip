@@ -29,3 +29,23 @@ Use `npm run verify:02 -- --case pinned-raw` for a focused run. Substitute any n
 | upgrade-01 | The runner seeds original records before migration and runs the server upgrade twice. Check old browser attempts, links and quota, then publish and manage the share. |
 
 Use only the runner’s disposable stack. Keep fixture bodies, token URLs, browser state and raw logs out of proof comments. On failure first inspect preflight and the failed test location in the filtered report. Rerun the same selection after the fix.
+
+## Private links and screenshots
+
+Run `npm run verify:03` in its own turn on the disposable Docker host. Use
+`npm run verify:03 -- --case screenshot-upload` to focus on a single case.
+For a full run check the printed path with
+`node .agents/skills/verify-slip/doctor.mjs "$REPORT" 03`. Require all five
+preflights, clean scans, no skips, and teardown of the HTTPS listener and stack.
+
+| Cases | How to reproduce |
+| --- | --- |
+| private-return, private-policy | Publish privately, invite in history, return to a pin through Mailpit. Cancel pending and bound invitations. |
+| link-password, grant-lifecycle | Set a password in history. Unlock from a fresh browser, check the attempt limit and server-clock boundary, replace and reopen. |
+| screenshot-draft, screenshot-upload | Paste into a selection or use Add screenshot. Reload, verify email, interrupt upload or lose the reply, then retry. |
+| screenshot-selection | Insert a second screenshot before the first and publish. Replace a selected marker by paste and picker. Move, undo or delete a marker, then verify reload and publication. |
+| screenshot-limits, screenshot-receipts | Try file and version limits. Interrupt after commit and edit the local copy before retrying. |
+| screenshot-versions, screenshot-reader | Restore from history, read without scripts, compare raw source and pinned bytes. Check narrow keyboard and touch input. |
+| access-matrix | Keep anonymous, owner, invited, signed-in and unlocked contexts open and compare GET and HEAD across policy changes. |
+| stage-cleanup, delete-images | Run the worker against the disposable database and private bucket. Check both cleanup orderings and permanent slug retention. |
+| upgrade-02 | Seed a Markdown edit and a link before pending SQL. Check replay, then publish with a file, protect, invite, restore and delete. |
