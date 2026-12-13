@@ -64,7 +64,7 @@
     "port": 54324
   },
   "storage": {
-    "enabled": false,
+    "enabled": true,
     "file_size_limit": "50MiB",
     "s3_protocol": {
       "enabled": true

@@ -52,3 +52,36 @@ test('paste at selection, recover files and edit alt across reload and sign-in',
     'System paste, mixed clipboard event, picker, cancel, removal and reload across two tabs and email sign-in matched.',
   );
 });
+
+test('failed file save keeps immediate text and a recoverable missing reference', async ({ page }) => {
+  expectation(
+    'When a local file write fails, preserve typed text, explain the missing screenshot and block a partial publish.',
+  );
+  await openComposer(page);
+  const prose = secret();
+  await noteBox(page).fill(prose);
+  await waitForSaved(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (String(value.key).startsWith('file:')) throw Error('File quota reached');
+      return put.call(this, value, key);
+    };
+  });
+  await pick(page);
+  await expect(page.locator('#status')).toContainText('Couldn’t save');
+  await noteBox(page).press('End');
+  await noteBox(page).press('x');
+  const source = await noteBox(page).inputValue();
+  await openComposer(page);
+  expect((await noteBox(page).inputValue()) === source).toBe(true);
+  await expect(page.getByLabel('Reselect screenshot')).toBeAttached();
+  await publishButton(page).click();
+  await expect(page.locator('#alert')).toContainText('screenshot');
+  await expect(page.locator('#signin-panel')).toBeHidden();
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  expect((await noteBox(page).inputValue()) === prose + 'x').toBe(true);
+  observe(
+    'File quota failure reported, immediate text recovered, missing file visible, partial publish refused and editable after removal.',
+  );
+});
