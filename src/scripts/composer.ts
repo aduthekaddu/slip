@@ -383,10 +383,11 @@ async function publish(): Promise<void> {
     const body = (await response.json()) as PublishedShare | PublishFailure;
     if (response.ok && 'url' in body) await showIssued(body, pending);
     else if ('code' in body) {
-      // A definite rejection frees the next submission to use corrected input.
+      // Authentication runs before receipt lookup. A 401 leaves any earlier
+      // commit unresolved, so keep the exact request through sign-in.
       // Save this tab's text again: a winning tab may have cleared the shared
       // record while our edit was in flight. Keep the stale base for review.
-      if (response.status >= 400 && response.status < 500) {
+      if (body.code !== 'unauthenticated' && response.status >= 400 && response.status < 500) {
         draft = { ...draft, pending: null };
         if (body.code === 'conflict') remote = null;
         await save().catch(() => {});
