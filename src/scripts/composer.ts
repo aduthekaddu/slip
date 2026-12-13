@@ -646,7 +646,7 @@ function adopt(): void {
     checkSlugSoon();
   }
   draft = { ...incoming, key: draft.key, slug: slug.value, visibility: visibility() };
-  void photos.load(draft).catch(() => showStatus('Couldn’t load screenshots on this device.', 'error'));
+  void photos.load(draft, 'replace').catch(() => showStatus('Couldn’t load screenshots on this device.', 'error'));
   base = theirs;
   updateCount();
   if (status.dataset.tone !== 'error') showStatus('Updated from another tab', 'ok');
@@ -738,12 +738,13 @@ try {
   }
   slug.value = draft.slug;
   setVisibility(draft.visibility);
-  await photos.load(draft);
+  await photos.load(draft, 'open');
   if (draft.validated) validate(false);
   else if (slug.value) checkSlugSoon();
   updateCount();
   ready = true;
-  if (typed) void save().catch(() => {});
+  // Text and files can also arrive while the recovered Blobs are loading.
+  if (note.value !== draft.source || freshFiles()) void save().catch(() => {});
   else if (backup) recover(draft);
   else showStatus(stored ? 'Saved on this device' : '', 'ok');
 } catch {

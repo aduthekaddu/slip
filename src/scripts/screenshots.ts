@@ -165,14 +165,17 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
     detached = known.filter((item) => !items.includes(item));
     return items.length !== before.length || items.some((item, i) => item !== before[i]);
   }
+  function nextSlot(used: Set<number>) {
+    let slot = 1;
+    while (used.has(slot)) slot++;
+    used.add(slot);
+    return slot;
+  }
   function insert(files: File[], text = '') {
     if (!files.length || note.readOnly) return;
     const used = new Set([...items, ...detached, ...references(), ...markers(text)].map((m) => m.slot));
     for (const file of files) {
-      let slot = 1;
-      while (used.has(slot)) slot++;
-      used.add(slot);
-      const item = newItem(file, slot);
+      const item = newItem(file, nextSlot(used));
       items.push(item);
       text += marker(item);
     }
@@ -209,13 +212,39 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
       detached: detached.map((i) => ({ ...i })),
     }),
     payload: sync,
-    async load(draft: Draft) {
-      items = (draft.images ?? []).map((i) => ({ ...i }));
-      detached = (draft.detached ?? []).map((i) => ({ ...i }));
+    async load(draft: Draft, mode: 'open' | 'replace') {
+      const saved = (draft.images ?? []).map((i) => ({ ...i }));
+      const cut = (draft.detached ?? []).map((i) => ({ ...i }));
+      const recovered = [...saved, ...cut];
+      if (mode === 'open' && (items.length || detached.length)) {
+        // The recovered source now precedes the early input. Renumber only
+        // colliding slots in that input, keeping live file checks on their items.
+        const reserved = new Set([...recovered, ...markers(draft.source)].map((i) => i.slot));
+        const early = [...items, ...detached];
+        const refs = markers(note.value);
+        const used = new Set([...reserved, ...early.map((i) => i.slot), ...refs.map((r) => r.slot)]);
+        const moved = new Map<number, number>();
+        for (const item of early) {
+          if (!reserved.has(item.slot)) continue;
+          const slot = nextSlot(used);
+          moved.set(item.slot, slot);
+          item.slot = slot;
+        }
+        for (const ref of refs.reverse()) {
+          const slot = moved.get(ref.slot);
+          if (slot && ref.position >= draft.source.length)
+            note.setRangeText(String(slot), ref.ending - 1 - String(ref.slot).length, ref.ending - 1, 'preserve');
+        }
+        items = [...saved, ...items];
+        detached = [...cut, ...detached];
+      } else {
+        items = saved;
+        detached = cut;
+      }
       reconcile();
       list.dataset.version = String(draft.base);
       await Promise.all(
-        [...items, ...detached].map(async (i) => {
+        recovered.map(async (i) => {
           if (!i.fileId) return;
           const file = await readFile(i.fileId);
           if (!file) return;
