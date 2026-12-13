@@ -31,7 +31,7 @@ export function track(url: string) {
 }
 
 // First page is the owner. Each matrix pass includes fresh requests from every session.
-export async function matrix(pages: Page[], slug: string, link: string, mode: 'public' | 'link' | 'off',
+export async function matrix(pages: Page[], slug: string, link: string, mode: 'public' | 'link' | 'off' | 'retired',
                              latest: string, first = latest) {
   for (const [i, page] of pages.entries()) {
     const missing = await page.request.get('/share/unused-' + randomUUID(), { maxRedirects: 0 });
@@ -40,7 +40,7 @@ export async function matrix(pages: Page[], slug: string, link: string, mode: 'p
     const generic = await missing.text();
     for (const token of [false, true]) {
       const url = token ? link : '/share/' + slug;
-      const allowed = token ? mode === 'link' : mode === 'public' || (mode === 'link' && i === 0);
+      const allowed = token ? mode === 'link' : mode === 'public' || ((mode === 'link' || mode === 'retired') && i === 0);
       for (const pin of ['', '/v/1']) for (const raw of ['', '/raw']) for (const method of ['GET','HEAD']) {
         const r = await page.request.fetch(url + pin + raw, { method, maxRedirects: 0 });
         expect(r.status(), [mode, i, token, pin, raw, method].join(' ')).toBe(allowed ? 200 : 404);
@@ -88,4 +88,15 @@ export async function twoVersions(page:Page, visibility='link') {
   await post(page,edit);
   const restore={kind:'restore',shareId,base:2,fromVersion:1,requestId:randomUUID()};
   return {slug,first,latest,shareId,url,create,edit,restore,path:'/my-shares/'+slug+'?version=1'};
+}
+
+export async function change(page:Page, name:string) {
+  const pending = page.waitForResponse(r=>r.url().endsWith('/api/shares/access'));
+  await page.getByRole('button',{name,exact:true}).click();
+  const response=await pending;
+  expect(response.status()).toBe(200);
+  const body=await response.json();
+  if(body.url) track(body.url);
+  if(name!=='Confirm delete') await expect(page.locator('[data-revision]')).toHaveAttribute('data-revision',String(body.policyRevision));
+  return body;
 }
