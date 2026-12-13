@@ -2,9 +2,9 @@
 
 A reader can report an abusive public share. A maintainer can check the standalone app with one command before deciding whether to launch.
 
-This plan follows [Slice 03](03-private-links-and-screenshots.md) on [main at 4a5d4da](https://github.com/aduthekaddu/slip/commit/4a5d4dacb59fb3c37a15e59de4f08fcc72fa7fc6). It covers the [remaining checklist](08-release.md) and repeats the [release checks](../../SPEC.md#release-checks). All steps below are proposed work in this PR. Start implementation only after plan review.
+This suite follows [Slice 03](03-private-links-and-screenshots.md) on [main at 4a5d4da](https://github.com/aduthekaddu/slip/commit/4a5d4dacb59fb3c37a15e59de4f08fcc72fa7fc6). It covers the [remaining checklist](08-release.md) and repeats the [release checks](../../SPEC.md#release-checks). Use this checklist on each candidate. See the [standalone runbook](../../README.md#check-a-standalone-release) for the startup command and launch decisions.
 
-## Start with a failing public report
+## Reproduce the test-first change
 
 - [ ] Extend the [runner](../../scripts/verify.ts) for `tests/slice-04/`. Reuse the [03 setup](../../.agents/skills/verify-slip/SKILL.md) with disposable Supabase, Mailpit, private Storage and trusted loopback HTTPS. Use only a disposable loopback report receiver. Reject external destinations. Use generated notes, images and accounts. A setup failure blocks the test.
 - [ ] Commit `public-report.spec.ts` before changing [Reader](../../src/components/Reader.astro). Run `node scripts/verify.ts --slice 04 --case public-report`. Have Playwright publish two public versions through the editor. In a fresh signed-out browser, open version 1 with scripts off. Expect the first failure at the missing **Report** control.

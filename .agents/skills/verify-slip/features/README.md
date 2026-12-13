@@ -49,3 +49,22 @@ preflights, clean scans, no skips, and teardown of the HTTPS listener and stack.
 | access-matrix | Keep anonymous, owner, invited, signed-in and unlocked contexts open and compare GET and HEAD across policy changes. |
 | stage-cleanup, delete-images | Run the worker against the disposable database and private bucket. Check both cleanup orderings and permanent slug retention. |
 | upgrade-02 | Seed a Markdown edit and a link before pending SQL. Check replay, then publish with a file, protect, invite, restore and delete. |
+
+## Release readiness
+
+Run `node scripts/verify.ts --slice 04 --case public-report` to start. Substitute any case below.
+Omit the case flag for the full run. The runner builds with the loopback HTTPS origin
+and starts the standalone server in production mode. Use only disposable test data.
+See [the runbook](../../../../README.md#check-a-standalone-release) for startup checks.
+
+| Case | Entry point and observation |
+| --- | --- |
+| public-report | Publish twice. At 375 px without scripts, confirm with the keyboard on a pin and latest. Check replay, reload, a failed receiver and retry. |
+| report-access | Open the public form, change access in My shares and submit. Require the same denial as a missing version and zero delivery attempts. |
+| standalone | Check required settings and local regions, then sign in, upload, publish, lock and unlock over HTTPS. |
+| responses | Repeat the Slice 03 access matrix. Inspect GET and HEAD headers and bodies on both path families. |
+| request-limits | Restart with limits of two. Check replay, the third request, stored counts and retry after aging the disposable records. |
+| layout | At 375 and 1366 px, check long text and three images, keyboard selection, paste, picker, autosave and reload. Read three-run median, minimum and maximum frame estimates in milliseconds. Check image movement separately. |
+
+Use `node .agents/skills/verify-slip/doctor.mjs "$REPORT" 04` on the fresh full report.
+The report receiver listens only on loopback. Never set a real recipient.

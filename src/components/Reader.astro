@@ -1,4 +1,6 @@
 ---
+import { randomUUID } from 'node:crypto';
+import { reportUrl } from '../lib/server/report-url.ts';
 import type { ShortNote } from '../lib/server/read.ts';
 import Screenshot from './Screenshot.astro';
 import Markdown from './Markdown.astro';
@@ -25,13 +27,23 @@ const recover = preview || (note.visibility === 'link' && Astro.params.slug);
   </div>}
   <div class:list={['note', {markdown: note.format === 'markdown'}]} id="reader-note">{note.format === 'markdown'
     ? <Markdown nodes={parseMarkdown(note.source)} images={note.images} root={root} /> : note.images.length?<>{note.images.map((image,index)=><>{note.source.slice(note.images[index-1]?.ending??0,image.position)}<Screenshot image={image} root={root}/></>)}{note.source.slice(note.images.at(-1)!.ending)}</>:note.source}</div>
-  <p class="metadata">Version {note.version} · <LocalDate value={note.publishedAt} />
+  <div class="metadata">Version {note.version} · <LocalDate value={note.publishedAt} />
     {enabled && <>
       <a id="raw" hidden>Raw</a>
       <button id="pin" type="button" hidden>Copy version link</button>
       <noscript>Append /raw to the reader address to read the source.</noscript>
     </>}
-  </p>
+    {enabled && !preview && note.visibility === 'public' && reportUrl() && (
+      <details class="report">
+        <summary>Report</summary>
+        <form method="post" action={`/share/${note.slug}/v/${note.version}/report`}>
+          <p>Report abuse on version {note.version}? Only the public address and version go to the local test receiver.</p>
+          <input type="hidden" name="requestId" value={randomUUID()} />
+          <button type="submit" class="quiet">Confirm report</button>
+        </form>
+      </details>
+    )}
+  </div>
   <textarea id="manual-copy" aria-label="Source to copy" readonly hidden></textarea>
   <p id="announce" role="status"></p>
   {!preview && <p class="colophon">Slip is a quiet place to write a note and share it with a link. <a href="/">Write your own note</a></p>}

@@ -533,7 +533,9 @@ function appEnv(origin: string, port: number, stack: Stack, limited: boolean): N
   };
   if (state.slice === '04') {
     env.NODE_ENV = 'production';
-    env.SLIP_APP_REGION = env.SLIP_SUPABASE_REGION = 'local';
+    env.NODE_OPTIONS = '--import=./scripts/require-release.ts';
+    env.SLIP_APP_REGION = 'local';
+    env.SLIP_SUPABASE_REGION = 'local';
     env.SLIP_REPORT_URL = state.receiver!.url;
   }
   if (limited || state.slice !== '04') {
@@ -548,7 +550,7 @@ function appEnv(origin: string, port: number, stack: Stack, limited: boolean): N
 async function checkRelease(env: NodeJS.ProcessEnv): Promise<string> {
   const required = [
     'SLIP_ORIGIN', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SLIP_SECRET',
-    'SLIP_STORAGE_KEY', 'DATABASE_URL', 'SLIP_APP_REGION', 'SLIP_SUPABASE_REGION',
+    'SLIP_STORAGE_KEY', 'DATABASE_URL', 'SLIP_APP_REGION', 'SLIP_SUPABASE_REGION', 'SLIP_REPORT_URL',
   ];
   const invalid = [
     ...required.map((key) => ({ [key]: '' })),
@@ -559,7 +561,7 @@ async function checkRelease(env: NodeJS.ProcessEnv): Promise<string> {
   for (const override of [{}, ...invalid]) {
     const result = await run('npm', ['start', '--silent'], {
       cwd: repo, log: 'startup.log', timeoutMs: 15000,
-      env: { ...env, ...override, ASTRO_NODE_AUTOSTART: 'disabled' },
+      env: { ...env, ...override, NODE_OPTIONS: '', ASTRO_NODE_AUTOSTART: 'disabled' },
     });
     const key = Object.keys(override)[0];
     if (result.code !== (key ? 1 : 0)) throw Error(key ? 'Expected startup to reject ' + key : 'Valid startup failed');

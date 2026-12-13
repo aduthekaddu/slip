@@ -61,18 +61,37 @@ npm start
 
 `npm start` loads `.env` when it exists. Environment variables supplied by the host take precedence. Set `HOST` and `PORT` for the built server and set `SLIP_ORIGIN` to the address people open in their browser.
 
-## Verify all three slices
+## Check a standalone release
 
-Slice 03 requires OpenSSL and certutil (Ubuntu package `libnss3-tools`) for temporary loopback HTTPS and browser trust. All suites need Node.js 24 or later, a running Docker engine, and free ports 25420 to 25429. Install the Playwright browser once.
+Keep traffic off during this check. Use the Node 24 runtime and the same dependency lock for build and startup.
+
+1. Declare the app region in `SLIP_APP_REGION` and the Supabase region in `SLIP_SUPABASE_REGION`. Use the same nonempty region name. Check both providers separately before launch. Matching declarations cannot verify placement.
+2. Set `SLIP_ORIGIN` to the exact external HTTPS origin without a path or trailing slash **before** `npm run build`. Astro adds its hostname to the trusted list. Use that same origin at runtime. Rebuild after a host change.
+3. Follow [Upgrade and cleanup](#upgrade-and-cleanup) with traffic stopped. Keep the bucket private. Keep service credentials, the database URL and the stable secret on the server. Set the Supabase Auth site URL and allow the exact `/auth/callback` URL on this origin. Enable email confirmation.
+4. Bind `HOST` and `PORT` on a private interface. Terminate TLS at a trusted proxy. Restrict the host, replace forwarded headers and set `X-Forwarded-Proto` to `https`. Disable shared caching. Log only status and timing. Exclude paths, queries, cookies, bodies and headers from proxy and app diagnostics.
+5. Supply all six runtime settings from [Run locally](#run-locally), both region declarations and the disposable receiver URL. Use `NODE_ENV=production npm start`. This loads `scripts/require-release.ts` before the standalone listener. Include that file and `src/lib/server/report-url.ts` with the build. Running the bare entry without the preload skips these checks.
+6. Check email sign-in, upload, publish, unlock and removal of reader access. Keep traffic off on failure. Use the matching snapshot and rollback procedure above. Schedule the private cleanup worker separately.
+
+### Report a public share
+
+With the test receiver configured, open **Report** beside the version and select **Confirm report**. This also works without JavaScript. The server checks public access again, then sends just the slug and version. It shows a receipt after acknowledgment or offers **Try again**. Refreshing a receipt reads it without another submission.
+
+The verification runner creates `SLIP_REPORT_URL` for one local HTTP receiver on `127.0.0.1` with an explicit port and path `/report`. It refuses redirects. The receiver compares requests in memory and discards them on teardown. No live delivery is configured. Without this setting the local reader omits the action. Production-mode startup requires this test setting. The server coalesces submissions of the same form for five minutes in one process. It keeps up to 1,024 pending or recent requests and uses a short-lived HTTP-only cookie scoped to that receipt. A restart clears this state.
+
+**Launch remains blocked.** Approve the recipient, handling process and retention first. Verify delivery and provider regions only after deployment approval. Measure real mobile and desktop Core Web Vitals separately when traffic exists. Compare the 75th percentile against the [spec](SPEC.md#implementation).
+
+## Verify all four slices
+
+Slices 03 and 04 require OpenSSL and certutil (Ubuntu package `libnss3-tools`) for temporary loopback HTTPS and browser trust. All suites need Node.js 24 or later, a running Docker engine, and free ports 25420 to 25429. Install the Playwright browser once.
 
 ```sh
 npm ci
 npx playwright install chromium
 npm run check
-npm run verify:01
-npm run verify:02
-npm run verify:03
+npm run verify:release
 ```
+
+Use a clean checkout. This runs `npm run verify:01`, `npm run verify:02`, `npm run verify:03` and `node scripts/verify.ts --slice 04` in sequence. Each run uses its own stack. Doctor checks each full report against the same revision. The command prints the report directory and stops on failure.
 
 To run one case, name it. Repeat `--case` to run more. An unknown name exits with code 2 and lists the cases.
 
@@ -80,10 +99,11 @@ To run one case, name it. Repeat `--case` to run more. An unknown name exits wit
 npm run verify:01 -- --case publish-link-only
 npm run verify:02 -- --case pinned-raw
 npm run verify:03 -- --case private-return --case screenshot-draft
+node scripts/verify.ts --slice 04 --case public-report
 ```
 
 Each suite builds the app and starts a local Supabase stack with Postgres, Auth, and a Mailpit test inbox. The stack uses `supabase/config.json` with the project ID `slip-verify` and the ports above. The runner then starts the built app on a free port and runs the browser cases in `tests/slice-NN/`. Each run first stops any earlier `slip-verify` stack, so run one at a time. The first run pulls the Supabase Docker images.
 
-Each run writes `report.json` and `app.log` to a new `slip-verify-NN-*` directory in the system temporary directory and prints the report path. The report records the Git revision, the command, the checks that run before the cases, and each case's expected and observed results. When the run ends, fails, or is interrupted, the runner stops the app, removes the stack and its data, and deletes everything else it created. It exits 0 only when every check and case passes and neither file contains note text, tokens, sign-in links, cookies, or credentials.
+Each run writes `report.json` and `app.log`, plus `proxy.log` for HTTPS, to a new `slip-verify-NN-*` directory in the system temporary directory and prints the report path. The report records the Git revision, the command, the checks that run before the cases, and each case's expected and observed results. When the run ends, fails, or is interrupted, the runner stops the app, removes the stack and its data, and deletes everything else it created. It exits 0 only when every check and case passes and none of these files contains note text, tokens, sign-in links, cookies, or credentials.
 
 Slice 01 exercises a fresh install. The Slice 02 `upgrade-01` case starts with only the two original migrations, creates fixtures through local Auth and Postgres, then applies the pending migration and runs the offline command twice before app preflight. After each run, use `node .agents/skills/verify-slip/doctor.mjs "$REPORT"` with its printed report path. The [verification map](.agents/skills/verify-slip/features/README.md) lists the entry points and expected observations.

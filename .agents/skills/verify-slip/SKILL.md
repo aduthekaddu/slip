@@ -1,6 +1,6 @@
 ---
 name: verify-slip
-description: Verify Slip’s browser editor, email sign-in, publishing, readers and owner edits with Chromium and disposable local Supabase. Use for slices 01, 02 and 03 including Markdown, owner history, access, upgrade, cleanup, private invitations, password grants, screenshots and CI failures.
+description: Verify Slip’s browser editor, email sign-in, publishing, readers and owner edits with Chromium and disposable local Supabase. Use for slices 01 through 04 including Markdown, owner history, access, upgrade, cleanup, private invitations, password grants, screenshots, public reports, standalone release checks and CI failures.
 ---
 
 # Verify Slip
@@ -16,16 +16,19 @@ use a Docker host where that name belongs to someone else.
 npm ci
 npx playwright install chromium
 npm run check
-npm run verify:01
-npm run verify:02
-npm run verify:03
+npm run verify:release
 ```
+
+Use a clean checkout for release verification. The command runs `npm run verify:01`,
+`npm run verify:02`, `npm run verify:03` and `node scripts/verify.ts --slice 04` in order.
+It prints a private report directory. Doctor checks each full run on that Git revision.
+A nonzero exit stops the sequence. Run each command separately for diagnosis.
 
 On fresh Ubuntu runners use `npx playwright install --with-deps chromium`.
 Each verification command builds the server, migrates a disposable stack,
 sets up Auth and Mailpit, generates local settings and starts Slip on a free
 loopback port. No .env or manual seed is needed. Cases create their own data.
-Require all three preflight checks for text runs. For 03 install OpenSSL and
+Require all three preflight checks for text runs. For 03 and 04 install OpenSSL and
 certutil (Ubuntu package `libnss3-tools`). The two additional checks require a
 private Storage round trip with anonymous denial and confirmed email sessions
 over loopback HTTPS. Use the temporary browser trust store. Never disable TLS checks.
@@ -58,7 +61,9 @@ Record command, revision, exit status and each test’s expected and observed
 actions and results, including persisted versions and reader responses.
 Require exit 0, all selected tests passed, clean scan and complete cleanup.
 Report missing or skipped paths explicitly. Use real UI actions and services.
-Keep app.log local and never share note text, credentials or links.
+Keep app.log and proxy.log local. Never share fixtures, screenshots, note text, credentials or links.
+For 04 verify receiver, relay and HTTPS teardown. Check the local metrics in the
+layout observations. Never use them as production Core Web Vitals.
 
 ## Cleanup
 
@@ -70,5 +75,5 @@ Preserve the report and check that it still opens after teardown.
 
 ## Helpers
 
-All three verification commands call `scripts/verify.ts`. It supplies the settings required
+All four slice commands call `scripts/verify.ts`. It supplies the settings required
 by `playwright.config.ts`. Run every case through its slice command. The runner invokes the offline upgrade with its own temporary database and secret.

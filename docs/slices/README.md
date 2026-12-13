@@ -7,7 +7,7 @@ Follow the [spec's build order](../../SPEC.md#build-order). Use one pull request
 | [01. Sign in and publish text](01-publish-text.md) | Starter | `npm run verify:01` covers plain text, sign-in, publishing and retries. |
 | [02. Markdown, versions and My shares](02-markdown-and-my-shares.md) | 01 | `npm run verify:02` covers text readers, raw source, owner history, restore and access changes. Keep 01 passing. |
 | [03. Private invitations, link passwords and screenshots](03-private-links-and-screenshots.md) | 02 | `npm run verify:03` covers verified recipients, browser unlocks, screenshot recovery, cleanup and the full read matrix. Keep 01 and 02 passing. |
-| [04. Release readiness](04-release-readiness.md) | 03 | Plan for `npm run verify:release` to run 01 through 03, then check public share reporting, the standalone build, request limits, headers, logs and local performance. |
+| [04. Release readiness](04-release-readiness.md) | 03 | `npm run verify:release` runs 01 through 03, then checks public share reporting, the standalone build, request limits, headers, logs and local performance. |
 
 ## Earlier release checklists
 
