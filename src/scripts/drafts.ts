@@ -1,5 +1,5 @@
 import type { Attachment } from '../lib/images.ts';
-import { localFile, persistFiles } from './files.ts';
+import { digest, localFile, persistFiles, previewPath } from './files.ts';
 // Drafts live in IndexedDB: database `slip`, store `drafts`, one record per draft slot.
 import {
   samePayload,
@@ -169,6 +169,7 @@ export async function settlePublish(
   key: DraftKey,
   request: NonNullable<Draft['pending']>,
   version: number,
+  copies = new Map<string, { file: Blob; digest: string }>(),
 ): Promise<void> {
   const db = await open();
   const transaction = db.transaction(store, 'readwrite');
@@ -189,12 +190,38 @@ export async function settlePublish(
         ? current.base === payload.base
         : current.slug === payload.slug && current.visibility === payload.visibility);
     if (unchanged) drafts.delete(key);
-    else
-      drafts.put({
-        ...current,
-        pending: null,
-        base: payload.kind === 'edit' && current.base === payload.base ? version : current.base,
-      });
+    else {
+      if (payload.kind === 'edit' && current.base === payload.base) {
+        const published = new Set(payload.images?.map((item) => item.imageId));
+        const omitted = [...(current.images ?? []), ...(current.detached ?? [])].flatMap((item) =>
+          item.imageId && !published.has(item.imageId) ? [item.imageId] : [],
+        );
+        const missing = omitted.filter((id) => !copies.has(id));
+        if (missing.length) {
+          // Network reads outlive an IndexedDB transaction. Leave the pending
+          // snapshot intact and check it again after fetching the old previews.
+          await done;
+          for (const id of missing) {
+            const response = await fetch(previewPath(current.slug, payload.base, id));
+            if (!response.ok) throw Error('Could not recover the earlier screenshot');
+            const file = await response.blob();
+            copies.set(id, { file, digest: await digest(file) });
+          }
+          return settlePublish(key, request, version, copies);
+        }
+        const rebase = (item: Attachment): Attachment => {
+          const copy = item.imageId && copies.get(item.imageId);
+          if (!copy) return item;
+          const fileId = crypto.randomUUID();
+          drafts.put({ key: 'file:' + fileId, file: copy.file });
+          return { slot: item.slot, alt: item.alt, fileId, digest: copy.digest };
+        };
+        current.images = current.images?.map(rebase);
+        current.detached = current.detached?.map(rebase);
+        current.base = version;
+      }
+      drafts.put({ ...current, pending: null });
+    }
     pruneFiles(drafts);
   }
   await done;

@@ -1,14 +1,10 @@
 import { allowedTypes, maxBytes, maxPixels, marker, markers, errors, type Attachment } from '../lib/images.ts';
-import { remember, cached } from './files.ts';
+import { remember, cached, digest, previewPath } from './files.ts';
 import { readFile, type Draft } from './drafts.ts';
 import { element } from './dom.ts';
 import type { PublishFailure } from '../lib/rules.ts';
 
 type Pending = NonNullable<Draft['pending']>;
-const digest = async (file: Blob) =>
-  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())), (n) =>
-    n.toString(16).padStart(2, '0'),
-  ).join('');
 async function check(file: Blob) {
   if (file.size > maxBytes) return errors.size;
   if (!allowedTypes.includes(file.type)) return errors.format;
@@ -61,13 +57,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
         image.src = URL.createObjectURL(file);
         urls.set(item.fileId!, image.src);
       } else if (item.imageId) {
-        image.src =
-          '/my-shares/' +
-          element('slug', HTMLInputElement).value +
-          '/v/' +
-          list.dataset.version +
-          '/images/' +
-          item.imageId;
+        image.src = previewPath(element('slug', HTMLInputElement).value, Number(list.dataset.version), item.imageId);
       }
       const label = document.createElement('label');
       label.textContent = 'Alt text';

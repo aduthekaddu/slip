@@ -1,3 +1,12 @@
+export function previewPath(slug: string, version: number, imageId: string) {
+  return `/my-shares/${slug}/v/${version}/images/${imageId}`;
+}
+
+export const digest = async (file: Blob) =>
+  Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())), (n) =>
+    n.toString(16).padStart(2, '0'),
+  ).join('');
+
 // All Blob writes share a transaction with their first metadata record.
 // Keep the local bytes available to an uncertain publish even if the author removes its marker.
 const files = new Map<string, Blob>();
