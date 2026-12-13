@@ -1,6 +1,5 @@
 import { screenshots } from './screenshots.ts';
 import { freshFiles } from './files.ts';
-import type { Attachment } from '../lib/images.ts';
 import {
   noteLimit,
   noteProblem,
@@ -165,7 +164,7 @@ function save(checkpoint = false): Promise<void> {
   if (status.dataset.tone !== 'error') showStatus('Saving…', 'busy');
   draft = {
     ...draft,
-    images: photos.current(),
+    ...photos.current(),
     source: note.value,
     format: format(),
     slug: slug.value,
@@ -202,7 +201,7 @@ function backUp(): void {
   writeBackup(
     {
       ...draft,
-      images: photos.current(),
+      ...photos.current(),
       source: note.value,
       format: format(),
       slug: slug.value,
@@ -586,9 +585,9 @@ function contentOf(
   slugValue: string,
   access: Visibility,
   style: Format = 'plain',
-  images: Attachment[] = [],
+  { images = [], detached = [] }: Pick<Draft, 'images' | 'detached'>,
 ): string {
-  const refs = JSON.stringify(images);
+  const refs = JSON.stringify([images, detached]);
   return shareId ? fingerprint([source, style, refs]) : fingerprint([source, slugValue, access, style, refs]);
 }
 
@@ -621,7 +620,7 @@ function adopt(): void {
   const { draft: incoming, seen } = remote;
   remote = null;
   const mine = shown();
-  const theirs = contentOf(incoming.source, incoming.slug, incoming.visibility, incoming.format, incoming.images);
+  const theirs = contentOf(incoming.source, incoming.slug, incoming.visibility, incoming.format, incoming);
   if (theirs === mine) {
     base = mine;
     return;
@@ -718,7 +717,7 @@ try {
   if (latest) draft = { ...latest, key: draft.key };
   if (shareId) draft = { ...draft, slug: slug.value, visibility: visibility() };
   markdown.checked = draft.format === 'markdown';
-  base = contentOf(draft.source, draft.slug, draft.visibility, draft.format, draft.images);
+  base = contentOf(draft.source, draft.slug, draft.visibility, draft.format, draft);
   if (shareId && draft.base !== Number(form.dataset.base) && !draft.pending) {
     showFailure({ code: 'conflict', current: Number(form.dataset.base) });
   }

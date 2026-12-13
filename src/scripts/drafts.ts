@@ -14,6 +14,7 @@ export type DraftKey = 'new' | `share:${string}`;
 export type Draft = {
   key: DraftKey;
   images?: Attachment[];
+  detached?: Attachment[];
   source: string;
   format?: Format;
   slug: string; // raw Short URL field text, used only by 'new'
@@ -59,7 +60,11 @@ function pruneFiles(store: IDBObjectStore) {
   const retained = new Set<string>();
   const files: string[] = [];
   const keep = (draft: Draft) => {
-    for (const image of [...(draft.images ?? []), ...(draft.pending?.payload?.images ?? [])])
+    for (const image of [
+      ...(draft.images ?? []),
+      ...(draft.detached ?? []),
+      ...(draft.pending?.payload?.images ?? []),
+    ])
       if (image.fileId) retained.add('file:' + image.fileId);
   };
   try {

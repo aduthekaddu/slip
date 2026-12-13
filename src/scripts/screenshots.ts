@@ -26,6 +26,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
   const picker = element('screenshots', HTMLInputElement);
   const list = element('attachments', HTMLElement);
   let items: Attachment[] = [];
+  let detached: Attachment[] = [];
   const issues = new Map<string, string>();
   const urls = new Map<string, string>();
   const checks = new Set<Promise<void>>();
@@ -151,15 +152,22 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
   }
   function reconcile() {
     const refs = references();
-    items = items.filter((item) => {
+    const before = items;
+    // Only a complete marker brings a detached image back. Keep a broken
+    // active marker visible for correction, matching slot 1 separately from 10.
+    const slots = new Set(Array.from(note.value.matchAll(/slip:(\d+)/g), (m) => m[1]));
+    const known = [...before, ...detached];
+    items = known.filter((item, index) => {
       const ref = refs.find((r) => r.slot === item.slot);
       if (ref) item.alt = ref.alt;
-      return ref || note.value.includes('slip:' + item.slot);
+      return ref || (index < before.length && slots.has(String(item.slot)));
     });
+    detached = known.filter((item) => !items.includes(item));
+    return items.length !== before.length || items.some((item, i) => item !== before[i]);
   }
   function insert(files: File[], text = '') {
     if (!files.length || note.readOnly) return;
-    const used = new Set([...items, ...references()].map((m) => m.slot));
+    const used = new Set([...items, ...detached, ...references(), ...markers(text)].map((m) => m.slot));
     for (const file of files) {
       let slot = 1;
       while (used.has(slot)) slot++;
@@ -187,10 +195,8 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
     insert(files, data.getData('text/plain'));
   });
   note.addEventListener('input', () => {
-    if (!items.length) return;
-    const before = items.length;
-    reconcile();
-    if (before !== items.length) paint();
+    if (!items.length && !detached.length) return;
+    if (reconcile()) paint();
     else refresh();
   });
   window.addEventListener('pagehide', release);
@@ -198,13 +204,18 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
     if (event.persisted) paint();
   });
   return {
-    current: () => items.map((i) => ({ ...i })),
+    current: () => ({
+      images: items.map((i) => ({ ...i })),
+      detached: detached.map((i) => ({ ...i })),
+    }),
     payload: sync,
     async load(draft: Draft) {
       items = (draft.images ?? []).map((i) => ({ ...i }));
+      detached = (draft.detached ?? []).map((i) => ({ ...i }));
+      reconcile();
       list.dataset.version = String(draft.base);
       await Promise.all(
-        items.map(async (i) => {
+        [...items, ...detached].map(async (i) => {
           if (!i.fileId) return;
           const file = await readFile(i.fileId);
           if (!file) return;
