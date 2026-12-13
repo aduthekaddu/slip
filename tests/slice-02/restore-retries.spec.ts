@@ -27,7 +27,14 @@ test('lost restore reply, authentication and concurrent retries at quota',async 
   await context.clearCookies();
   await page.getByRole('button',{name:/Retry restore/}).click();
   await authenticate(page,email,1);
+  // The lost write already advanced latest. Wait for the explicit retry itself,
+  // since seeing version 3 alone cannot distinguish sign-in from receipt replay.
+  const replay=page.waitForResponse(r=>r.url().endsWith('/api/publish'));
   await page.getByRole('button',{name:/Retry restore/}).click();
+  const response=await replay;
+  expect(response.status()).toBe(200);
+  const result=await response.json();
+  expect(result.replayed && result.version===3 && result.url===url).toBe(true);
   await expect(page.locator('.metadata')).toContainText('Version 3');
   expect(requests.length).toBe(3);
   expect(requests.every(r=>JSON.stringify(r)===JSON.stringify(requests[0]))).toBe(true);
