@@ -440,3 +440,10 @@ input:not([type='radio'], [type='checkbox']) {
 .versions [aria-current] { background: var(--tint); }
 #feedback { color: var(--error); }
 .reader #announce { color: var(--muted); font-size: 0.9rem; }
+.access { border-top: 1px solid var(--line); }
+.access h2 { margin: 1rem 0 0; font: bold 1.3rem var(--serif); }
+.access dialog { color: var(--ink); background: var(--raise); border: 1px solid var(--line); border-radius: 14px; max-width: min(90vw,28rem); }
+.access dialog::backdrop { background: rgb(0 0 0 / 0.32); }
+.access dialog p { margin-block: 1rem; }
+.access .danger { color: var(--error); }
+.access #zone { color: var(--muted); }

@@ -1,5 +1,6 @@
 ---
 import Page from '../../layouts/Page.astro';
+import Access from '../../components/Access.astro';
 import LocalDate from '../../components/Date.astro';
 import Reader from '../../components/Reader.astro';
 import Missing from '../../components/Missing.astro';
@@ -32,6 +33,7 @@ if (!note) Astro.response.status = 404;
       <p id="feedback" role="alert"></p>
       <a id="review" href={Astro.url.pathname} hidden>Review latest version</a>
       <form id="reauth" class="row" hidden method="post"><input class="field" id="email" type="email" aria-label="Email" required /><button class="primary" type="submit">Send sign-in link</button></form>
+      <Access note={note} />
     </section>}
 </Page>
 <script>
