@@ -5,8 +5,9 @@ import { test, expect } from '@playwright/test';
 import { slugCandidate, slugKey } from '../../src/lib/server/crypto.ts';
 import { accountId, claimSlug, sharesOf, versionCount, withDatabase } from '../support/db.ts';
 import { runner } from '../support/env.ts';
+import { alertLine, noteBox, publishAndWait, publishButton } from '../support/composer.ts';
 import { expectation, observe } from '../support/report.ts';
-import { change, matrix, post, secret, twoVersions } from '../support/shares.ts';
+import { change, matrix, post, secret, track, twoVersions } from '../support/shares.ts';
 import { signIn } from '../support/session.ts';
 
 function cleanup(){
@@ -95,4 +96,34 @@ for(const kind of ['edit','restore'])for(const first of ['delete','publish'])tes
   await Promise.all(pending);
   expect(await versionCount(shareId)).toBe(first==='delete'?2:3);
   observe(first+' acquired the advisory lock first, stale or deleted write refused');
+});
+
+test('an unacknowledged generated publish cannot resurrect after cleanup',async ({context})=>{
+  expectation('A real lost first reply remains retryable after deletion. A 404 preserves the owner’s draft and never regenerates the note.');
+  const {page,email}=await signIn(context,'lostdeleted');
+  const text=secret();
+  await noteBox(page).fill(text);
+  const sent:string[]=[];
+  page.on('request',r=>{if(r.url().endsWith('/api/publish'))sent.push(r.postDataJSON().requestId)});
+  await page.route('**/api/publish',async route=>{
+    const r=await route.fetch();
+    expect(r.status()).toBe(200);
+    track((await r.json()).url);
+    await route.abort();
+  },{times:1});
+  await publishButton(page).click();
+  await expect(alertLine(page)).toContainText('confirm publication');
+  const [share]=await sharesOf(email);
+  if(!share)throw Error('No committed share');
+  await post(page,{action:'delete',shareId:share.id,confirmSlug:share.slug,base:1,policyRevision:0},'shares/access');
+  expect((await once(cleanup(),'exit'))[0]).toBe(0);
+  await page.reload();
+  await expect(noteBox(page)).toHaveValue(text);
+  expect((await publishAndWait(page)).status).toBe(404);
+  await expect(alertLine(page)).toContainText('draft');
+  expect(sent.length===2&&sent[0]===sent[1]).toBe(true);
+  await page.reload();
+  await expect(noteBox(page)).toHaveValue(text);
+  expect(await sharesOf(email)).toHaveLength(0);
+  observe('Same generated request returned 404 after cleanup, saved draft restored and owner has zero shares');
 });

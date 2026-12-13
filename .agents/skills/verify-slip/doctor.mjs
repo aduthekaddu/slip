@@ -17,7 +17,7 @@ if (process.argv[3]) assert.deepEqual(selected,known,'CI requires the entire sui
 assert.deepEqual(report.cases.map(item => item.name),selected,'Missing or unexpected cases');
 const counts = {
   'publish-recovery':6, 'two-tabs':2, 'writing-surface':4,
-  'format-recovery':4, 'restore-version':2, 'restore-retries':2, 'delete-cleanup':5,
+  'format-recovery':4, 'restore-version':2, 'restore-retries':2, 'delete-cleanup':6, 'expiry-revoke':2,
 };
 for (const item of report.cases) {
   assert(known.includes(item.name) && item.file === `${directory}/${item.name}.spec.ts`, 'Unknown case');

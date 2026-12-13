@@ -73,3 +73,31 @@ test('expiry boundary and revocation are independent, disabled owner writes stay
     await guest.close();
   }
 });
+
+test('a public note stops serving all versions, including clipboard fetches, when revoked',async ({browser,context,baseURL})=>{
+  expectation('Disabled public pins, raw and latest are denied even to owners. An open reader refuses to copy missing bytes.');
+  const {page}=await signIn(context,'public-off');
+  const {slug,path,url,latest,first,shareId,create}=await twoVersions(page,'public');
+  const guest=await browser.newPage({permissions:['clipboard-read','clipboard-write']});
+  const foreign=await browser.newContext();
+  const other=await signIn(foreign,'off-other');
+  const token=baseURL+'/l/'+'y'.repeat(32);
+  await guest.goto(url);
+  await guest.evaluate(()=>navigator.clipboard.writeText('untouched'));
+  await page.goto(path);
+  await change(page,'Revoke');
+  await matrix([page,guest,other.page],slug,token,'off',latest,first);
+  await guest.getByRole('button',{name:'Copy text'}).click();
+  await expect(guest.locator('#announce')).toContainText('Couldn’t load');
+  expect(await guest.evaluate(()=>navigator.clipboard.readText())).toBe('untouched');
+  expect((await post(page,create)).url).toBeNull();
+  await change(page,'Make link-only');
+  await post(page,{shareId},'shares/link',404);
+  await matrix([page,guest,other.page],slug,token,'off',latest,first);
+  const fresh=await change(page,'Reopen');
+  await matrix([page,guest,other.page],slug,fresh.url,'link',latest,first);
+  expect((await post(page,create)).url).toBeNull();
+  observe('Revoked public access 404, clipboard unchanged, visibility stayed disabled until reopen, old receipt withheld');
+  await foreign.close();
+  await guest.close();
+});
