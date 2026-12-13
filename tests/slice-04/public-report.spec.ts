@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { chooseAccess, openComposer, openLinkSettings } from '../support/composer.ts';
+import { runner } from '../support/env.ts';
 import { receiver } from '../support/receiver.ts';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
 import { attach, publishImage } from '../support/screens.ts';
@@ -57,7 +58,11 @@ test('a signed-out reader confirms just the displayed public version without scr
     const submitted = await confirm(guest, 303);
     await expect(guest.getByText('Report received').first()).toBeVisible();
     if (!index) {
-      const replay = await guest.request.fetch(submitted, { maxRedirects: 0 });
+      const replay = await guest.request.post(submitted.url(), {
+        headers: { origin: runner.baseUrl },
+        form: Object.fromEntries(new URLSearchParams(submitted.postData()!)),
+        maxRedirects: 0,
+      });
       expect(replay.status()).toBe(303);
     }
     const refresh = await guest.reload();
