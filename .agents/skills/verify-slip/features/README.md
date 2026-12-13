@@ -43,7 +43,7 @@ preflights, clean scans, no skips, and teardown of the HTTPS listener and stack.
 | private-return, private-policy | Publish privately, invite in history, return to a pin through Mailpit. Cancel pending and bound invitations. |
 | link-password, grant-lifecycle | Set a password in history. Unlock from a fresh browser, check the attempt limit and server-clock boundary, replace and reopen. |
 | screenshot-draft, screenshot-upload | Paste into a selection or use Add screenshot. Reload, verify email, interrupt upload or lose the reply, then retry. |
-| screenshot-selection | Insert a second screenshot before the first and publish. Replace a selected marker by paste and picker, reload, then publish. |
+| screenshot-selection | Insert a second screenshot before the first and publish. Replace a selected marker by paste and picker. Move, undo or delete a marker, then verify reload and publication. |
 | screenshot-limits, screenshot-receipts | Try file and version limits. Interrupt after commit and edit the local copy before retrying. |
 | screenshot-versions, screenshot-reader | Restore from history, read without scripts, compare raw source and pinned bytes. Check narrow keyboard and touch input. |
 | access-matrix | Keep anonymous, owner, invited, signed-in and unlocked contexts open and compare GET and HEAD across policy changes. |
