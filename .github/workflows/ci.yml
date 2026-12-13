@@ -35,7 +35,7 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: |
           npm run verify:${{ matrix.slice }}
-          node .agents/skills/verify-slip/doctor.mjs "$RUNNER_TEMP"/slip-verify-${{ matrix.slice }}-*/report.json
+          node .agents/skills/verify-slip/doctor.mjs "$RUNNER_TEMP"/slip-verify-${{ matrix.slice }}-*/report.json "${{ matrix.slice }}"
 
       # Exclude log text, error messages and browser data even if the scan failed.
       - name: Extract failure summary

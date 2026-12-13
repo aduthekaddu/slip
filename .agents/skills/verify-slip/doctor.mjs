@@ -1,18 +1,43 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 assert.equal(report.revision, head, 'Report belongs to a different revision');
-const checks = [...report.steps, ...report.preflight];
-for (const name of ['build', 'stack', 'app', 'editor loads', 'Postgres answers', 'test inbox answers']) {
-  assert(checks.some(check => check.name === name && check.ok), name);
+const slice = process.argv[3] ?? report.slice;
+assert(['01','02'].includes(slice) && slice === report.slice, 'Wrong slice');
+const directory = 'tests/slice-' + slice;
+const known = readdirSync(directory).filter(f => f.endsWith('.spec.ts')).map(f => f.slice(0,-8)).sort();
+const [command, ...flags] = report.command.replace(' -- --case ', ' --case ').split(' --case ');
+assert([`npm run verify:${slice}`,`node scripts/verify.ts --slice ${slice}`].includes(command), 'Wrong command');
+const selected = flags.length ? [...new Set(flags)] : known;
+if (process.argv[3]) assert.deepEqual(selected,known,'CI requires the entire suite');
+assert.deepEqual(report.cases.map(item => item.name),selected,'Missing or unexpected cases');
+const counts = {
+  'publish-recovery':6, 'two-tabs':2, 'writing-surface':4,
+  'format-recovery':4, 'restore-version':2, 'restore-retries':2, 'delete-cleanup':5,
+};
+for (const item of report.cases) {
+  assert(known.includes(item.name) && item.file === `${directory}/${item.name}.spec.ts`, 'Unknown case');
+  assert.equal(item.outcome,'passed',item.name);
+  assert.equal(item.tests.length,counts[item.name] ?? 1,'Missing tests in '+item.name);
+  assert.equal(new Set(item.tests.map(test=>test.title)).size,item.tests.length,'Duplicate tests');
+  for (const test of item.tests) {
+    assert.equal(test.outcome,'passed',item.name);
+    assert(test.expected.length && test.observed.length, 'Missing proof in '+item.name);
+  }
 }
+const checks = [...report.steps, ...report.preflight];
+const required = ['build','stack','upgrade 02','app','editor loads','Postgres answers','test inbox answers'];
+if (selected.includes('upgrade-01')) required.push('migrate 01','repeat upgrade 02');
+for (const name of required) assert(checks.some(check => check.name === name && check.ok), name);
+assert(checks.every(check=>check.ok));
 assert.deepEqual(report.cleanup, { app: 'stopped', stack: 'removed', work: 'removed' });
 assert.equal(report.scan.ok, true, 'Secret scan failed');
-const tests = report.cases.flatMap(item => item.tests);
-assert(tests.length && tests.every(test => test.outcome === 'passed'), 'Check browser results');
+assert.deepEqual(report.scan.hits,[]);
+assert.deepEqual(report.errors,[]);
+assert.equal(report.outcome,'passed');
 assert.equal(report.exitCode, 0);
-console.log(head, { dirty: report.dirty, cases: report.cases.length, passed: tests.length });
+console.log(head, { slice, dirty: report.dirty, cases: selected.length, passed: report.cases.flatMap(item=>item.tests).length });
