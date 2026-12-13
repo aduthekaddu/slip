@@ -1,3 +1,5 @@
+import { fromMarkdown } from 'mdast-util-from-markdown';
+import type { Nodes } from 'mdast';
 export type Slot = { slot: number; alt: string };
 export type Attachment = Slot &
   ({ fileId: string; digest: string; imageId?: never } | { imageId: string; fileId?: never; digest?: never });
@@ -15,13 +17,20 @@ export const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
 export function marker({ slot, alt }: Slot) {
   return '![' + alt.replace(/[\\[\]]/g, '\\$&') + '](slip:' + slot + ')';
 }
-export function markers(source: string) {
+export function markers(source: string, markdown = false) {
+  const positions = new Set<number>();
+  function visit(node: Nodes) {
+    if (node.type === 'image' && node.position) positions.add(node.position.start.offset!);
+    if ('children' in node) node.children.forEach(visit);
+  }
+  if (markdown && source.includes('](slip:')) visit(fromMarkdown(source));
+
   return Array.from(source.matchAll(/!\[((?:\\.|[^\\\[\]\r\n])*)\]\(slip:([1-9]\d{0,8})\)/g), (m) => ({
     slot: Number(m[2]),
     alt: m[1].replace(/\\([\\[\]])/g, '$1'),
     position: m.index,
     ending: m.index + m[0].length,
-  }));
+  })).filter((m) => !markdown || positions.has(m.position));
 }
 export const errors = {
   size: 'Keep each screenshot at or below 5 MiB.',

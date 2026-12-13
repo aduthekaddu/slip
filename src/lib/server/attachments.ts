@@ -1,8 +1,6 @@
 import type { TransactionSql } from 'postgres';
 import { markers, type Attachment } from '../images.ts';
 import { uuid } from './http.ts';
-import { parseMarkdown } from './markdown.ts';
-import type { Nodes } from 'mdast';
 
 export function parseImages(input: unknown, source: string, markdown: boolean) {
   if (!Array.isArray(input) || input.length > 8) return null;
@@ -26,15 +24,7 @@ export function parseImages(input: unknown, source: string, markdown: boolean) {
   }
   if (!images.length) return [];
   if (ids.size !== images.length || new Set(images.map((i) => i.slot)).size !== images.length) return null;
-  const positions = new Set<number>();
-  function visit(node: Nodes) {
-    if (node.type === 'image' && node.position) positions.add(node.position.start.offset!);
-    if ('children' in node) node.children.forEach(visit);
-  }
-  if (markdown) parseMarkdown(source).forEach(visit);
-  const matched = markers(source).filter(
-    (m) => (!markdown || positions.has(m.position)) && images.some((i) => i.slot === m.slot),
-  );
+  const matched = markers(source, markdown).filter((m) => images.some((i) => i.slot === m.slot));
   if (
     matched.length !== images.length ||
     matched.some((m, i) => m.slot !== images[i].slot || m.alt !== images[i].alt)

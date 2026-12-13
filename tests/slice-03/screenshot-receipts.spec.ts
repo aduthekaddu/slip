@@ -35,9 +35,15 @@ test('retry a lost commit before restaging and preserve later changes', async ({
     await noteBox(page).press('End');
     await noteBox(page).press('x');
     await waitForSaved(page);
+    observe(
+      'Version ' + version + ' matches intended alt after typing: ' + ((await alt(page).inputValue()) === next),
+    );
     held.resolve();
     await expect(page.locator('#alert')).not.toBeEmpty();
     await openComposer(page, path);
+    observe(
+      'Version ' + version + ' matches intended alt on reload: ' + ((await alt(page).inputValue()) === next),
+    );
     let uploads = 0;
     page.on('request', (r) => {
       if (r.url().endsWith('/uploads')) uploads++;

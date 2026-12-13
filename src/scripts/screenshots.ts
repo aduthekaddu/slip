@@ -29,8 +29,9 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
   const issues = new Map<string, string>();
   const urls = new Map<string, string>();
   const checks = new Set<Promise<void>>();
+  const references = () => markers(note.value, element('markdown', HTMLInputElement).checked);
   const sync = () => {
-    const refs = markers(note.value);
+    const refs = references();
     return refs.flatMap((ref) => {
       const item = items.find((i) => i.slot === ref.slot);
       return item ? [{ ...item, alt: ref.alt }] : [];
@@ -38,7 +39,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
   };
   const problem = (item: Attachment) => {
     if (items.indexOf(item) >= 8) return errors.count;
-    if (markers(note.value).filter((m) => m.slot === item.slot).length !== 1) return errors.marker;
+    if (references().filter((m) => m.slot === item.slot).length !== 1) return errors.marker;
     if (item.fileId) return issues.get(item.fileId) ?? (!cached(item.fileId) ? errors.missing : '');
     return '';
   };
@@ -99,7 +100,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
         row.append(replace);
       }
       field.addEventListener('input', () => {
-        const ref = markers(note.value).find((r) => r.slot === item.slot);
+        const ref = references().find((r) => r.slot === item.slot);
         if (!ref) return;
         const scroll = note.scrollTop;
         item.alt = field.value;
@@ -108,7 +109,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
         changed();
       });
       remove.onclick = () => {
-        for (const ref of markers(note.value)
+        for (const ref of references()
           .filter((r) => r.slot === item.slot)
           .reverse())
           note.setRangeText('', ref.position, ref.ending, 'preserve');
@@ -150,7 +151,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
   }
   function insert(files: File[], text = '') {
     if (!files.length || note.readOnly) return;
-    const used = new Set([...items, ...markers(note.value)].map((m) => m.slot));
+    const used = new Set([...items, ...references()].map((m) => m.slot));
     for (const file of files) {
       let slot = 1;
       while (used.has(slot)) slot++;
@@ -178,7 +179,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
   });
   note.addEventListener('input', () => {
     if (!items.length) return;
-    const refs = markers(note.value);
+    const refs = references();
     const before = items.length;
     items = items.filter((item) => {
       const ref = refs.find((r) => r.slot === item.slot);
