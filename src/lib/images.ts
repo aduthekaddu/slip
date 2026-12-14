@@ -11,6 +11,7 @@ export type DisplayImage = Slot & {
   ending: number;
 };
 export const maxBytes = 5 * 1024 * 1024;
+export const maxUploadBody = maxBytes + 16 * 1024; // Multipart fields and boundaries.
 export const maxPixels = 20_000_000;
 export const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
 

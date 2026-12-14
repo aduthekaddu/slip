@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { db } from '../../../lib/server/db.ts';
 import { lockOwner } from '../../../lib/server/links.ts';
 import { isSameOrigin, json, positiveInt, uuid } from '../../../lib/server/http.ts';
-import { maxBytes, maxPixels, allowedTypes } from '../../../lib/images.ts';
+import { maxBytes, maxUploadBody, maxPixels, allowedTypes } from '../../../lib/images.ts';
 import { storage, bucket } from '../../../../scripts/bucket.ts';
 import { SUPABASE_URL, SLIP_SECRET } from 'astro:env/server';
 import { claimKey } from '../../../lib/server/crypto.ts';
@@ -23,7 +23,7 @@ async function multipart(request: Request) {
     const { value, done } = await reader.read();
     if (done) break;
     total += value.length;
-    if (total > maxBytes + 16384) {
+    if (total > maxUploadBody) {
       await reader.cancel();
       return null;
     }

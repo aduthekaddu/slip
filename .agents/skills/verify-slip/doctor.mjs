@@ -58,7 +58,7 @@ for (const item of report.cases) {
 }
 const checks = [...report.steps, ...report.preflight];
 const required = ['build', 'stack', 'upgrade 02', 'app', 'editor loads', 'Postgres answers', 'test inbox answers'];
-if (selected.some(name => name === 'report-restart' || name.startsWith('report-queue'))) required.push('report queue');
+if (selected.some(name => name === 'ingress' || name === 'report-restart' || name.startsWith('report-queue'))) required.push('report queue');
 if (selected.includes('report-queue')) required.push('queue peer');
 if (selected.includes('standalone')) required.push('release settings');
 if (selected.includes('request-limits')) required.push('low limits');
