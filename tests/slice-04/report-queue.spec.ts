@@ -119,7 +119,12 @@ test('losing the reply after commit keeps the confirmation retryable', async ({ 
   const dropped = Promise.withResolvers<number>();
   await guest.route('**/report', async route => {
     try {
-      const response = await request.fetch(route.request(), { maxRedirects: 0 });
+      const submitted = route.request();
+      const response = await request.post(submitted.url(), {
+        headers: { origin: runner.baseUrl },
+        form: Object.fromEntries(new URLSearchParams(submitted.postData()!)),
+        maxRedirects: 0,
+      });
       await route.abort();
       dropped.resolve(response.status());
     } catch (error) {
