@@ -12,6 +12,11 @@ export async function fixture(color = 'teal', width = 40, height = 25, type: 'pn
     .toBuffer();
   return { buffer, mimeType: 'image/' + type, name: 'image.' + type };
 }
+export async function paddedPng(size: number) {
+  const png = await fixture();
+  return { ...png, buffer: Buffer.concat([png.buffer, Buffer.alloc(size - png.buffer.length)]) };
+}
+
 export const hash = (buffer: Buffer) => createHash('sha256').update(buffer).digest('hex');
 export const alt = (page: Page) => page.getByLabel('Alt text', { exact: true });
 export async function pick(page: Page, file = fixture()) {
@@ -53,6 +58,7 @@ export async function upload(
   const response = await page.request.post('/api/shares/uploads', {
     headers: { origin: runner.baseUrl },
     multipart: { ...data, file: item },
+    maxRedirects: 0,
   });
   privacy(response);
   expect(response.status()).toBe(status);

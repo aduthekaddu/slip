@@ -806,7 +806,7 @@ async function execute(): Promise<void> {
     );
   }
   if (!state.preflight.every((check) => check.ok)) return;
-  const queue = state.cases.filter(name => name === 'report-restart' || name.startsWith('report-queue'));
+  const queue = state.cases.filter(name => name === 'ingress' || name === 'report-restart' || name.startsWith('report-queue'));
   const normal = state.cases.filter(name => name !== 'request-limits' && !queue.includes(name));
   if (normal.length) await runCases(origin, stack, normal);
   if (queue.length && !state.finishing) {
