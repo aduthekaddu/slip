@@ -132,6 +132,7 @@ export async function secureOrigin(home: string, port: number) {
         process.env.PLAYWRIGHT_BROWSERS_PATH ??
         join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'ms-playwright'),
       HOME: home,
+      TMPDIR: home,
       XDG_DATA_HOME: join(home, '.local/share'),
       NODE_EXTRA_CA_CERTS: ca,
     },

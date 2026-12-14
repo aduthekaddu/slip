@@ -9,7 +9,7 @@ Follow the [spec's build order](../../SPEC.md#build-order). Use one pull request
 | [03. Private invitations, link passwords and screenshots](03-private-links-and-screenshots.md) | 02 | `npm run verify:03` covers verified recipients, browser unlocks, screenshot recovery, cleanup and the full read matrix. Keep 01 and 02 passing. |
 | [04. Release readiness](04-release-readiness.md) | 03 | `npm run verify:release` runs 01 through 03, then checks public share reporting, the standalone build, request limits, headers, logs and local performance. |
 | [05. Report delivery and staging](05-report-delivery.md) (proposed) | 04 | Extend the release suite to prove one durable receipt across retries and restarts. Rehearse with synthetic reports in staging only after approval. |
-| [06. Staging rehearsal and launch preflight](06-staging-rehearsal.md) (proposed) | 05 | Publish a 5 MiB screenshot through a local HTTPS proxy, check the pinned bytes, and recover a refused draft. Hosted staging and launch need separate approval. |
+| [06. Staging rehearsal and launch preflight](06-staging-rehearsal.md) | 05 | `node scripts/verify.ts --slice 04 --case ingress` checks draft recovery after two refusals and compares the pinned 5 MiB screenshot through local HTTPS. Hosted staging and launch need separate approval. |
 
 ## Earlier release checklists
 

@@ -72,6 +72,18 @@ Keep traffic off during this check. Use the Node 24 runtime and the same depende
 5. Supply all six runtime settings from [Run locally](#run-locally), both region declarations and exactly one [report destination](#report-a-public-share). Use `NODE_ENV=production npm start`. This loads `scripts/require-release.ts` before the standalone listener. Include that file and `src/lib/server/report-url.ts` with the build. Running the bare entry without the preload skips these checks.
 6. Check email sign-in, upload, publish, unlock and removal of reader access. Keep traffic off on failure. Use the matching snapshot and rollback procedure above. Schedule the private cleanup worker separately.
 
+### Rehearse screenshot uploads locally
+
+Run `node scripts/verify.ts --slice 04 --case ingress` with the [release prerequisites](#verify-all-four-slices). The command creates a disposable HTTPS origin, test inbox, database and private bucket. It uses queue mode and synthetic files. Never point it at hosted services.
+
+Allow **5,259,264 bytes** on the proxy for `POST /api/shares/uploads`. A 5 MiB file takes 5,242,880 bytes. The remaining 16 KiB covers multipart fields and boundaries. Slip still rejects a file one byte too large with 422. The editor catches that mistake before sending a request. The proxy returns 413 for a body over its cap before Slip counts an attempt.
+
+The browser case lowers the cap to 5 MiB for one request. It checks that a reload keeps the draft, then retries with the normal cap. A signed-out reader with scripts disabled checks the original text, alt text, raw source and image digest on version 1 after a text-only edit.
+
+Run `npm run verify:release` to include the receiver control, queue retries, restart, rollback and revocation. Compare the receiver counts before and after queue mode. Keep reports and logs private. Check teardown and the sensitive-data scan before sharing aggregate results.
+
+Local checks cannot confirm a hosted proxy or a snapshot restore. Follow the [staging and rollback gates](docs/slices/06-staging-rehearsal.md#stop-before-hosted-staging-or-launch) before any hosted run. Keep traffic off until deployment has separate approval.
+
 ### Report a public share
 
 On a public reader, open **Report** beside the displayed version. Check the destination and select **Confirm report**. This works without JavaScript. Refreshing the receipt only reads it. A failed write offers **Try again** with the same request ID.

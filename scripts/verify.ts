@@ -536,7 +536,7 @@ function appEnv(origin: string, port: number, stack: Stack, mode: Mode): NodeJS.
   };
   if (state.slice === '04') {
     env.NODE_ENV = 'production';
-    env.NODE_OPTIONS = '--import=./scripts/require-release.ts';
+    env.NODE_OPTIONS = '--import=./scripts/require-release.ts --import=./scripts/local-services.ts';
     env.SLIP_APP_REGION = 'local';
     env.SLIP_SUPABASE_REGION = 'local';
     if (mode === 'queue' || mode === 'peer') env.SLIP_REPORT_MODE = 'queue';
@@ -590,6 +590,9 @@ async function startApp(origin: string, port: number, stack: Stack, mode: Mode =
     stdio: ['ignore', log, log],
   });
   closeSync(log);
+  app.once('exit', code => {
+    if (code === 70) state.errors.push('Standalone tried to connect outside its disposable services.');
+  });
   const peer = mode === 'peer';
   if (peer) {
     state.peer = app;
@@ -810,13 +813,18 @@ async function execute(): Promise<void> {
   const normal = state.cases.filter(name => name !== 'request-limits' && !queue.includes(name));
   if (normal.length) await runCases(origin, stack, normal);
   if (queue.length && !state.finishing) {
+    const attempts = state.receiver!.attempts();
     await stopApp();
     if (!(await step('report queue', () => startApp(origin, port, stack, 'queue')))) return;
     if (queue.includes('report-queue') &&
         !(await step('queue peer', async () => startApp(origin, await freePort(), stack, 'peer')))) return;
-    const attempts = state.receiver!.attempts();
     await runCases(origin, stack, queue);
-    if (state.receiver!.attempts() !== attempts) state.errors.push('Queue sent an outbound report.');
+    await step('local reports', async () => {
+      const after = state.receiver!.attempts();
+      if (normal.includes('public-report') && !attempts) throw Error('Missing receiver positive control.');
+      if (after !== attempts) throw Error('Queue sent an outbound report.');
+      return `Receiver attempts before queue: ${attempts}. After queue: ${after}.`;
+    });
   }
   if (state.cases.includes('request-limits') && !state.finishing) {
     await stopApp();
