@@ -69,14 +69,25 @@ Keep traffic off during this check. Use the Node 24 runtime and the same depende
 2. Set `SLIP_ORIGIN` to the exact external HTTPS origin without a path or trailing slash **before** `npm run build`. Astro adds its hostname to the trusted list. Use that same origin at runtime. Rebuild after a host change.
 3. Follow [Upgrade and cleanup](#upgrade-and-cleanup) with traffic stopped. Keep the bucket private. Keep service credentials, the database URL and the stable secret on the server. Set the Supabase Auth site URL and allow the exact `/auth/callback` URL on this origin. Enable email confirmation.
 4. Bind `HOST` and `PORT` on a private interface. Terminate TLS at a trusted proxy. Restrict the host, replace forwarded headers and set `X-Forwarded-Proto` to `https`. Disable shared caching. Log only status and timing. Exclude paths, queries, cookies, bodies and headers from proxy and app diagnostics.
-5. Supply all six runtime settings from [Run locally](#run-locally), both region declarations and the disposable receiver URL. Use `NODE_ENV=production npm start`. This loads `scripts/require-release.ts` before the standalone listener. Include that file and `src/lib/server/report-url.ts` with the build. Running the bare entry without the preload skips these checks.
+5. Supply all six runtime settings from [Run locally](#run-locally), both region declarations and exactly one [report destination](#report-a-public-share). Use `NODE_ENV=production npm start`. This loads `scripts/require-release.ts` before the standalone listener. Include that file and `src/lib/server/report-url.ts` with the build. Running the bare entry without the preload skips these checks.
 6. Check email sign-in, upload, publish, unlock and removal of reader access. Keep traffic off on failure. Use the matching snapshot and rollback procedure above. Schedule the private cleanup worker separately.
 
 ### Report a public share
 
-With the test receiver configured, open **Report** beside the version and select **Confirm report**. This also works without JavaScript. The server checks public access again, then sends just the slug and version. It shows a receipt after acknowledgment or offers **Try again**. Refreshing a receipt reads it without another submission.
+On a public reader, open **Report** beside the displayed version. Check the destination and select **Confirm report**. This works without JavaScript. Refreshing the receipt only reads it. A failed write offers **Try again** with the same request ID.
 
-The verification runner creates `SLIP_REPORT_URL` for one local HTTP receiver on `127.0.0.1` with an explicit port and path `/report`. It refuses redirects. The receiver compares requests in memory and discards them on teardown. No live delivery is configured. Without this setting the local reader omits the action. Production-mode startup requires this test setting. The server coalesces submissions of the same form for five minutes in one process. It keeps up to 1,024 pending or recent requests and uses a short-lived HTTP-only cookie scoped to that receipt. A restart clears this state.
+Choose one setting for production-mode startup. Missing, mixed, unknown or external destinations stop startup. With neither setting, local development hides **Report**.
+
+- Set `SLIP_REPORT_MODE=queue` and leave `SLIP_REPORT_URL` unset for the private Postgres queue. **Report received** means the transaction committed. Slip locks the share and checks current public access and version membership again. It stores only the share ID, version, SHA-256 digest of the form request ID and acceptance time. Retrying the form reuses that row across servers and restarts. A new form creates a separate report. Nothing forwards these records.
+- For a disposable test only, leave `SLIP_REPORT_MODE` unset. The runner sets `SLIP_REPORT_URL` to a local HTTP receiver on `127.0.0.1` with an explicit port and path `/report`. Slip sends only the slug and version and refuses redirects. The receiver checks requests in memory. Node keeps up to 1,024 pending or recent confirmations. A restart loses those receipts.
+
+The receipt cookie lasts five minutes and applies only to that version's report path. The server checks current public access before showing a receipt. The cookie does not set database retention. Deleting a share hides its receipts immediately. The cleanup worker removes its reports with the versions.
+
+### Rehearse the queue migration
+
+Keep traffic off and drain all servers and workers. Save the current build, settings and stable secret together with a restorable database and Storage snapshot. Verify a restore in isolation. Apply pending migrations in order, including `20261214010000_reports.sql`. Check the private table before starting the matching build with queue mode and the same HTTPS origin. Use synthetic data only.
+
+Before accepting writes, restore the matching snapshot, build, settings and secret together if a check fails. After any acceptance, stop intake and preserve committed rows. Fix forward. Compare committed counts, retry the same form and verify one row and a readable receipt before reopening. Never switch live traffic to the test receiver. [Staging](docs/slices/05-report-delivery.md#separate-staging-and-launch-decisions) needs separate approval.
 
 **Launch remains blocked.** Approve the recipient, handling process and retention first. Verify delivery and provider regions only after deployment approval. Measure real mobile and desktop Core Web Vitals separately when traffic exists. Compare the 75th percentile against the [spec](SPEC.md#implementation).
 
@@ -100,6 +111,8 @@ npm run verify:01 -- --case publish-link-only
 npm run verify:02 -- --case pinned-raw
 npm run verify:03 -- --case private-return --case screenshot-draft
 node scripts/verify.ts --slice 04 --case public-report
+node scripts/verify.ts --slice 04 --case report-restart
+node scripts/verify.ts --slice 04 --case report-queue --case report-queue-access
 ```
 
 Each suite builds the app and starts a local Supabase stack with Postgres, Auth, and a Mailpit test inbox. The stack uses `supabase/config.json` with the project ID `slip-verify` and the ports above. The runner then starts the built app on a free port and runs the browser cases in `tests/slice-NN/`. Each run first stops any earlier `slip-verify` stack, so run one at a time. The first run pulls the Supabase Docker images.
