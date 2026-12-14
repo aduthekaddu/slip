@@ -64,10 +64,11 @@ See [the runbook](../../../../README.md#check-a-standalone-release) for startup 
 | report-restart | Confirm a public pin by keyboard without scripts. Restart only Node. Reload with the same cookie and require a 200 receipt. |
 | report-queue | Check the displayed version after a publish, sequential replay, concurrent submissions on two servers, rollback and a lost reply. Compare committed rows independently. |
 | report-queue-access | Confirm, change access and check both the old receipt and a pending form. Check both lock orders and run deletion cleanup twice. |
+| ingress | Expect 413 before Node counts an oversized request. Reload after both editor and proxy refusals. Retry a 5 MiB PNG, edit the share and compare the public pin’s source, alt text and exact bytes with scripts off. |
 | standalone | Check queue and loopback startup, invalid settings and local regions, then sign in, upload, publish, lock and unlock over HTTPS. |
 | responses | Repeat the Slice 03 access matrix. Inspect GET and HEAD headers and bodies on both path families. |
 | request-limits | Restart with limits of two. Check replay, the third request, stored counts and retry after aging the disposable records. |
 | layout | At 375 and 1366 px, check long text and three images, keyboard selection, paste, picker, autosave and reload. Read three-run median, minimum and maximum frame estimates in milliseconds. Check image movement separately. |
 
 Use `node .agents/skills/verify-slip/doctor.mjs "$REPORT" 04` on the fresh full report.
-The runner starts the queue cases separately and fails on any outbound report. The test receiver listens only on loopback. Never set a real recipient.
+The runner includes both ingress tests in queue mode. Check the local reports step for unchanged receiver counts. The standalone process can connect only to the disposable database, relay and configured test receiver. The test receiver listens only on loopback. Never set a real recipient.

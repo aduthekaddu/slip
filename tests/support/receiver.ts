@@ -12,6 +12,7 @@ export async function startReceiver(restart: () => Promise<void>) {
   let counts = { attempts: 0, received: 0, invalid: 0 };
   const server = createServer(async (req, res) => {
     const reply = (status: number) => res.writeHead(status).end();
+    if (req.url !== control) attempts++;
     if (req.method !== 'POST') return reply(405);
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -27,7 +28,6 @@ export async function startReceiver(restart: () => Promise<void>) {
         unavailable = data.unavailable ?? unavailable;
         return res.end(JSON.stringify(counts));
       }
-      attempts++;
       counts.attempts++;
       if (
         req.url !== '/report' ||
