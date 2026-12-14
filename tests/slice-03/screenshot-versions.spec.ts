@@ -33,6 +33,7 @@ for (const access of ['public', 'link'] as const)
     for (const [i, item] of [a, b, a].entries()) {
       const pin = url + '/v/' + (i + 1);
       await reader.goto(pin);
+      await expect(reader.getByText('Report', { exact: true })).toHaveCount(0);
       const image = reader.locator('#reader-note img');
       expect((await image.getAttribute('alt')) === item.label).toBe(true);
       const src = await image.getAttribute('src');

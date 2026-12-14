@@ -8,6 +8,7 @@ export async function startReceiver(restart: () => Promise<void>) {
   const control = '/control/' + randomUUID();
   let expected: Reference | undefined;
   let unavailable = false;
+  let attempts = 0;
   let counts = { attempts: 0, received: 0, invalid: 0 };
   const server = createServer(async (req, res) => {
     const reply = (status: number) => res.writeHead(status).end();
@@ -26,6 +27,7 @@ export async function startReceiver(restart: () => Promise<void>) {
         unavailable = data.unavailable ?? unavailable;
         return res.end(JSON.stringify(counts));
       }
+      attempts++;
       counts.attempts++;
       if (
         req.url !== '/report' ||
@@ -55,6 +57,7 @@ export async function startReceiver(restart: () => Promise<void>) {
   if (!address || typeof address === 'string') throw Error('No local receiver');
   const origin = 'http://127.0.0.1:' + address.port;
   return {
+    attempts: () => attempts,
     url: origin + '/report',
     control: origin + control,
     stop: () => new Promise<void>((resolve) => {
