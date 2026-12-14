@@ -1,6 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
-import { reportUrl } from '../lib/server/report-url.ts';
+import { reportDestination } from '../lib/server/report-url.ts';
 import type { ShortNote } from '../lib/server/read.ts';
 import Screenshot from './Screenshot.astro';
 import Markdown from './Markdown.astro';
@@ -16,6 +16,7 @@ interface Props {
 }
 
 const { note, editPath, preview = false, enabled = true } = Astro.props;
+const destination = enabled && !preview && note.visibility === 'public' ? reportDestination() : null;
 const root=(preview?'/my-shares/'+note.slug:Astro.params.token?'/l/'+Astro.params.token:'/share/'+note.slug)+'/v/'+note.version+'/images';
 const recover = preview || (note.visibility === 'link' && Astro.params.slug);
 ---
@@ -33,11 +34,13 @@ const recover = preview || (note.visibility === 'link' && Astro.params.slug);
       <button id="pin" type="button" hidden>Copy version link</button>
       <noscript>Append /raw to the reader address to read the source.</noscript>
     </>}
-    {enabled && !preview && note.visibility === 'public' && reportUrl() && (
+    {destination && (
       <details class="report">
         <summary>Report</summary>
         <form method="post" action={`/share/${note.slug}/v/${note.version}/report`}>
-          <p>Report abuse on version {note.version}? Only the public address and version go to the local test receiver.</p>
+          <p>Report abuse on version {note.version}? {destination.mode === 'queue'
+            ? 'Slip saves the report in a private queue. It does not include the note or your details.'
+            : 'Only the public address and version go to the local test receiver.'}</p>
           <input type="hidden" name="requestId" value={randomUUID()} />
           <button type="submit" class="quiet">Confirm report</button>
         </form>

@@ -65,14 +65,18 @@ export async function secureOrigin(home: string, port: number) {
     execFileSync('certutil', ['-N', '--empty-password', '-d', 'sql:' + db]);
     execFileSync('certutil', ['-A', '-d', 'sql:' + db, '-n', 'Slip', '-t', 'C,,', '-i', ca]);
   }
+  let peerPort: number | undefined;
   const server = createServer(
     { key: readFileSync(join(home, 'server.key')), cert: readFileSync(join(home, 'server.crt')) },
     (req, res) => {
       res.on('finish', () => appendFileSync(join(home, '..', 'proxy.log'), res.statusCode + '\n'));
+      const peer = req.headers['x-test-peer'] === '1';
+      delete req.headers['x-test-peer'];
+      if (peer && !peerPort) return res.writeHead(503).end();
       const upstream = request(
         {
           hostname: '127.0.0.1',
-          port,
+          port: peer ? peerPort : port,
           path: req.url,
           method: req.method,
           headers: { ...req.headers, 'x-forwarded-proto': 'https' },
@@ -93,6 +97,7 @@ export async function secureOrigin(home: string, port: number) {
   const address = server.address();
   if (!address || typeof address === 'string') throw Error('HTTPS listener unavailable');
   return {
+    routePeer(port: number) { peerPort = port; },
     origin: 'https://127.0.0.1:' + address.port,
     env: {
       PLAYWRIGHT_BROWSERS_PATH:

@@ -28,6 +28,8 @@ assert.deepEqual(
 );
 const counts = {
   layout: 2,
+  'report-queue': 3,
+  'report-queue-access': 3,
   'screenshot-upload': 2,
   'stage-cleanup': 2,
   'screenshot-draft': 4,
@@ -56,6 +58,8 @@ for (const item of report.cases) {
 }
 const checks = [...report.steps, ...report.preflight];
 const required = ['build', 'stack', 'upgrade 02', 'app', 'editor loads', 'Postgres answers', 'test inbox answers'];
+if (selected.some(name => name === 'report-restart' || name.startsWith('report-queue'))) required.push('report queue');
+if (selected.includes('report-queue')) required.push('queue peer');
 if (selected.includes('standalone')) required.push('release settings');
 if (selected.includes('request-limits')) required.push('low limits');
 if (['03', '04'].includes(slice)) required.push('private Storage', 'HTTPS and confirmed identities');
@@ -70,6 +74,7 @@ assert(checks.every((check) => check.ok));
 assert.equal(checks.length, required.length);
 assert.equal(report.interrupted, null);
 assert.deepEqual(report.cleanup, {
+  ...(selected.includes('report-queue') ? { peer: 'stopped' } : {}),
   ...(slice === '04' ? { receiver: 'stopped' } : {}),
   ...(['03', '04'].includes(slice) ? { https: 'stopped', relay: 'stopped' } : {}),
   app: 'stopped',

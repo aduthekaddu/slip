@@ -61,10 +61,13 @@ See [the runbook](../../../../README.md#check-a-standalone-release) for startup 
 | --- | --- |
 | public-report | Publish twice. At 375 px without scripts, confirm with the keyboard on a pin and latest. Check replay, reload, a failed receiver and retry. |
 | report-access | Open the public form, change access in My shares and submit. Require the same denial as a missing version and zero delivery attempts. |
-| standalone | Check required settings and local regions, then sign in, upload, publish, lock and unlock over HTTPS. |
+| report-restart | Confirm a public pin by keyboard without scripts. Restart only Node. Reload with the same cookie and require a 200 receipt. |
+| report-queue | Check the displayed version after a publish, sequential replay, concurrent submissions on two servers, rollback and a lost reply. Compare committed rows independently. |
+| report-queue-access | Confirm, change access and check both the old receipt and a pending form. Check both lock orders and run deletion cleanup twice. |
+| standalone | Check queue and loopback startup, invalid settings and local regions, then sign in, upload, publish, lock and unlock over HTTPS. |
 | responses | Repeat the Slice 03 access matrix. Inspect GET and HEAD headers and bodies on both path families. |
 | request-limits | Restart with limits of two. Check replay, the third request, stored counts and retry after aging the disposable records. |
 | layout | At 375 and 1366 px, check long text and three images, keyboard selection, paste, picker, autosave and reload. Read three-run median, minimum and maximum frame estimates in milliseconds. Check image movement separately. |
 
 Use `node .agents/skills/verify-slip/doctor.mjs "$REPORT" 04` on the fresh full report.
-The report receiver listens only on loopback. Never set a real recipient.
+The runner starts the queue cases separately and fails on any outbound report. The test receiver listens only on loopback. Never set a real recipient.

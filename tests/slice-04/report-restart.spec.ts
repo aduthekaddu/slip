@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test';
+import { receiver } from '../support/receiver.ts';
+import { expectation, observe, recordSensitive } from '../support/report.ts';
+import { signIn } from '../support/session.ts';
+import { privacy, twoVersions } from '../support/shares.ts';
+
+test('a signed-out reader can reload the same receipt after Node restarts', async ({ browser, context }) => {
+  expectation('A keyboard confirmation on version 1 redirects with 303. The receipt GET stays 200 after a Node restart.');
+  const { page } = await signIn(context, 'restart');
+  const { slug, url } = await twoVersions(page, 'public');
+  recordSensitive('slug', slug);
+  await receiver({ reset: true, unavailable: false, expected: { slug, version: 1 } });
+  const guest = await browser.newPage({ javaScriptEnabled: false });
+  const pin = url + '/v/1';
+  await guest.goto(pin);
+  await guest.getByText('Report', { exact: true }).press('Enter');
+  await guest.keyboard.press('Tab');
+  await expect(guest.getByRole('button', { name: 'Confirm report' })).toBeFocused();
+  const requestId = await guest.locator('input[name=requestId]').inputValue();
+  recordSensitive('receipt', requestId);
+  const post = guest.waitForResponse(r => r.request().method() === 'POST' && r.url() === pin + '/report');
+  const receipt = guest.waitForResponse(r => r.request().method() === 'GET' && r.url() === pin + '/report');
+  await guest.keyboard.press('Enter');
+  expect((await post).status()).toBe(303);
+  expect((await receipt).status()).toBe(200);
+  const heading = guest.getByRole('heading', { name: 'Report received' });
+  await expect(heading).toBeVisible();
+  observe('Signed out without scripts. Version 1 of 2 returned 303 then GET 200 with Report received.');
+
+  await receiver({ restart: true });
+  const cookie = (await guest.context().cookies(pin + '/report')).find(c => c.name === 'slip-report');
+  expect(cookie?.value === requestId && cookie.httpOnly && cookie.secure && cookie.expires > Date.now() / 1000).toBe(true);
+  const refreshed = await guest.reload();
+  expect(refreshed?.request().method()).toBe('GET');
+  expect(refreshed?.url() === pin + '/report').toBe(true);
+  observe('Node restarted with the same browser cookie. Receipt GET returned ' + refreshed?.status() + '.');
+  expect(refreshed?.status()).toBe(200);
+  privacy(refreshed!);
+  await expect(heading).toBeVisible();
+  observe('The same receipt still shows Report received.');
+});

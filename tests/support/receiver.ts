@@ -4,10 +4,11 @@ import { createServer } from 'node:http';
 type Reference = { slug: string; version: number };
 
 // Compare in memory. Even the test endpoint only returns counters.
-export async function startReceiver() {
+export async function startReceiver(restart: () => Promise<void>) {
   const control = '/control/' + randomUUID();
   let expected: Reference | undefined;
   let unavailable = false;
+  let attempts = 0;
   let counts = { attempts: 0, received: 0, invalid: 0 };
   const server = createServer(async (req, res) => {
     const reply = (status: number) => res.writeHead(status).end();
@@ -17,6 +18,7 @@ export async function startReceiver() {
     try {
       const data = JSON.parse(Buffer.concat(chunks).toString());
       if (req.url === control) {
+        if (data.restart) await restart();
         if (data.reset) {
           expected = undefined;
           counts = { attempts: 0, received: 0, invalid: 0 };
@@ -25,6 +27,7 @@ export async function startReceiver() {
         unavailable = data.unavailable ?? unavailable;
         return res.end(JSON.stringify(counts));
       }
+      attempts++;
       counts.attempts++;
       if (
         req.url !== '/report' ||
@@ -54,6 +57,7 @@ export async function startReceiver() {
   if (!address || typeof address === 'string') throw Error('No local receiver');
   const origin = 'http://127.0.0.1:' + address.port;
   return {
+    attempts: () => attempts,
     url: origin + '/report',
     control: origin + control,
     stop: () => new Promise<void>((resolve) => {
@@ -63,7 +67,7 @@ export async function startReceiver() {
   };
 }
 
-export async function receiver(settings: { expected?: Reference; unavailable?: boolean; reset?: boolean } = {}) {
+export async function receiver(settings: { expected?: Reference; unavailable?: boolean; reset?: boolean; restart?: boolean } = {}) {
   const url = new URL(process.env.SLIP_REPORT_CONTROL!);
   if (url.hostname !== '127.0.0.1' || url.protocol !== 'http:') throw Error('Local receiver required');
   const response = await fetch(url, { method: 'POST', body: JSON.stringify(settings), redirect: 'error' });

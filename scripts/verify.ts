@@ -63,7 +63,7 @@ type Report = {
   steps: Check[];
   preflight: Check[];
   cases: CaseOutcome[];
-  cleanup: { receiver?: string; relay?: string; https?: string; app: string; stack: string; work: string };
+  cleanup: { peer?: string; receiver?: string; relay?: string; https?: string; app: string; stack: string; work: string };
   scan: { ok: boolean; hits: ScanHit[] };
   errors: string[];
 };
@@ -144,6 +144,7 @@ const state = {
   errors: [] as string[],
   credentials: [] as Secret[],
   children: new Set<ChildProcess>(),
+  peer: null as ChildProcess | null,
   app: null as ChildProcess | null,
   stack: null as Stack | null,
   secret: randomBytes(32).toString('base64url'),
@@ -516,7 +517,9 @@ async function startStack(origin: string): Promise<string> {
   return `project ${stackProject}: API ${state.stack.apiUrl}, inbox ${state.stack.mailpitUrl}`;
 }
 
-function appEnv(origin: string, port: number, stack: Stack, limited: boolean): NodeJS.ProcessEnv {
+type Mode = 'normal' | 'limited' | 'queue' | 'peer';
+
+function appEnv(origin: string, port: number, stack: Stack, mode: Mode): NodeJS.ProcessEnv {
   const secret = state.secret;
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
@@ -536,8 +539,10 @@ function appEnv(origin: string, port: number, stack: Stack, limited: boolean): N
     env.NODE_OPTIONS = '--import=./scripts/require-release.ts';
     env.SLIP_APP_REGION = 'local';
     env.SLIP_SUPABASE_REGION = 'local';
-    env.SLIP_REPORT_URL = state.receiver!.url;
+    if (mode === 'queue' || mode === 'peer') env.SLIP_REPORT_MODE = 'queue';
+    else env.SLIP_REPORT_URL = state.receiver!.url;
   }
+  const limited = mode === 'limited';
   if (limited || state.slice !== '04') {
     env.SLIP_UNLOCK_LIMIT = '2';
     env.SLIP_UPLOAD_LIMIT = limited ? '2' : '14';
@@ -556,21 +561,27 @@ async function checkRelease(env: NodeJS.ProcessEnv): Promise<string> {
     ...required.map((key) => ({ [key]: '' })),
     { SLIP_SUPABASE_REGION: 'elsewhere' },
     { SLIP_REPORT_URL: 'https://example.invalid/report' },
+    { SLIP_REPORT_MODE: 'queue' },
+    { SLIP_REPORT_MODE: 'unknown', SLIP_REPORT_URL: '' },
+    { SLIP_REPORT_MODE: 'unknown' },
   ];
   // Load the real startup command without opening a second listener.
-  for (const override of [{}, ...invalid]) {
+  const valid = [{}, { SLIP_REPORT_MODE: 'queue', SLIP_REPORT_URL: '' }];
+  for (const override of [...valid, ...invalid]) {
     const result = await run('npm', ['start', '--silent'], {
       cwd: repo, log: 'startup.log', timeoutMs: 15000,
       env: { ...env, ...override, NODE_OPTIONS: '', ASTRO_NODE_AUTOSTART: 'disabled' },
     });
     const key = Object.keys(override)[0];
-    if (result.code !== (key ? 1 : 0)) throw Error(key ? 'Expected startup to reject ' + key : 'Valid startup failed');
+    if (valid.includes(override)) {
+      if (result.code !== 0) throw Error('Valid startup failed');
+    } else if (result.code !== 1) throw Error('Expected startup to reject ' + key);
   }
-  return 'Accepted matching local regions. Rejected missing settings, region mismatch and external delivery.';
+  return 'Accepted loopback and queue. Rejected missing, mixed, unknown or external delivery settings and region mismatch.';
 }
 
-async function startApp(origin: string, port: number, stack: Stack, limited = false): Promise<string> {
-  const env = appEnv(origin, port, stack, limited);
+async function startApp(origin: string, port: number, stack: Stack, mode: Mode = 'normal'): Promise<string> {
+  const env = appEnv(origin, port, stack, mode);
   if (state.finishing) throw new Error('the run is stopping');
   const log = openSync(join(state.runDir, 'app.log'), 'a');
   const app = spawn(process.execPath, [join(repo, 'dist/server/entry.mjs')], {
@@ -579,7 +590,11 @@ async function startApp(origin: string, port: number, stack: Stack, limited = fa
     stdio: ['ignore', log, log],
   });
   closeSync(log);
-  state.app = app;
+  const peer = mode === 'peer';
+  if (peer) {
+    state.peer = app;
+    state.secure!.routePeer(port);
+  } else state.app = app;
 
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline && !state.finishing) {
@@ -587,7 +602,10 @@ async function startApp(origin: string, port: number, stack: Stack, limited = fa
       throw new Error(`The app exited (${app.exitCode ?? app.signalCode}) before it answered. See app.log.`);
     }
     try {
-      const response = await fetch(`${origin}/`, { signal: AbortSignal.timeout(2_000) });
+      const response = await fetch(`${origin}/`, {
+        headers: peer ? { 'x-test-peer': '1' } : {},
+        signal: AbortSignal.timeout(2_000),
+      });
       await response.arrayBuffer();
       if (response.status === 200) return `node dist/server/entry.mjs answered GET / with 200 at ${origin}`;
     } catch {
@@ -684,7 +702,10 @@ async function execute(): Promise<void> {
   const origin = state.secure?.origin ?? `http://127.0.0.1:${port}`;
   if (!(await step('build', () => buildApp(origin)))) return;
   if (state.slice === '04') {
-    state.receiver = await startReceiver();
+    state.receiver = await startReceiver(async () => {
+      await stopApp();
+      await startApp(origin, port, state.stack!, 'queue');
+    });
     state.credentials.push({ category: 'receiver', value: state.receiver.control });
   }
   state.credentials.push({ category: 'credential', value: state.secret });
@@ -740,7 +761,7 @@ async function execute(): Promise<void> {
     state.credentials.push({ category: 'relay', value: state.relay.control });
   }
   if (state.cases.includes('standalone') &&
-      !(await step('release settings', () => checkRelease(appEnv(origin, port, stack, false))))) return;
+      !(await step('release settings', () => checkRelease(appEnv(origin, port, stack, 'normal'))))) return;
   if (!(await step('app', () => startApp(origin, port, stack)))) return;
   await runPreflight(origin, stack);
   if (state.secure && stack.storageKey) {
@@ -785,18 +806,27 @@ async function execute(): Promise<void> {
     );
   }
   if (!state.preflight.every((check) => check.ok)) return;
-  const normal = state.cases.filter((name) => name !== 'request-limits');
+  const queue = state.cases.filter(name => name === 'report-restart' || name.startsWith('report-queue'));
+  const normal = state.cases.filter(name => name !== 'request-limits' && !queue.includes(name));
   if (normal.length) await runCases(origin, stack, normal);
+  if (queue.length && !state.finishing) {
+    await stopApp();
+    if (!(await step('report queue', () => startApp(origin, port, stack, 'queue')))) return;
+    if (queue.includes('report-queue') &&
+        !(await step('queue peer', async () => startApp(origin, await freePort(), stack, 'peer')))) return;
+    const attempts = state.receiver!.attempts();
+    await runCases(origin, stack, queue);
+    if (state.receiver!.attempts() !== attempts) state.errors.push('Queue sent an outbound report.');
+  }
   if (state.cases.includes('request-limits') && !state.finishing) {
     await stopApp();
-    if (await step('low limits', () => startApp(origin, port, stack, true))) {
+    if (await step('low limits', () => startApp(origin, port, stack, 'limited'))) {
       await runCases(origin, stack, ['request-limits']);
     }
   }
 }
 
-async function stopApp(): Promise<string> {
-  const app = state.app;
+async function stopApp(app = state.app): Promise<string> {
   if (!app) return 'not started';
   if (app.exitCode === null && app.signalCode === null) {
     const exited = new Promise((done) => app.once('exit', done));
@@ -979,6 +1009,7 @@ async function finishRun(): Promise<void> {
   await state.receiver?.stop();
   await state.secure?.stop();
   await state.relay?.stop();
+  const peer = await stopApp(state.peer);
   const app = await stopApp();
   const stack = await stopStack();
   const secrets = [...state.credentials, ...(await recordedSecrets())];
@@ -1016,6 +1047,7 @@ async function finishRun(): Promise<void> {
     preflight: redactDeep(state.preflight, secrets),
     cases,
     cleanup: {
+      ...(state.peer ? { peer } : {}),
       ...(state.receiver ? { receiver: 'stopped' } : {}),
       ...(state.secure ? { https: 'stopped' } : {}),
       ...(state.relay ? { relay: 'stopped' } : {}),
