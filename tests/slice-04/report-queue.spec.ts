@@ -114,7 +114,8 @@ test('losing the reply after commit keeps the confirmation retryable', async ({ 
   const { page } = await signIn(context, 'lost-report');
   const { shareId, url, slug } = await twoVersions(page, 'public');
   recordSensitive('slug', slug);
-  const guest = await browser.newPage();
+  const session = await browser.newContext();
+  const guest = await session.newPage();
   const original = await form(guest, url, 2);
   const dropped = Promise.withResolvers<number>();
   await guest.route('**/report', async route => {
@@ -135,7 +136,9 @@ test('losing the reply after commit keeps the confirmation retryable', async ({ 
   expect(await dropped.promise).toBe(303);
   await reports(shareId, 2, original);
   expect((await guest.context().cookies()).some(c => c.name === 'slip-report')).toBe(false);
-  await submit(guest, original);
+  const retryTab = await session.newPage();
+  await submit(retryTab, original);
+  await session.close();
   await reports(shareId, 2, original);
   observe('The committed 303 never reached the browser. Retrying the same form recovered a 200 receipt with one row.');
 });
