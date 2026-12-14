@@ -684,7 +684,10 @@ async function execute(): Promise<void> {
   const origin = state.secure?.origin ?? `http://127.0.0.1:${port}`;
   if (!(await step('build', () => buildApp(origin)))) return;
   if (state.slice === '04') {
-    state.receiver = await startReceiver();
+    state.receiver = await startReceiver(async () => {
+      await stopApp();
+      await startApp(origin, port, state.stack!);
+    });
     state.credentials.push({ category: 'receiver', value: state.receiver.control });
   }
   state.credentials.push({ category: 'credential', value: state.secret });

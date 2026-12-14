@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 type Reference = { slug: string; version: number };
 
 // Compare in memory. Even the test endpoint only returns counters.
-export async function startReceiver() {
+export async function startReceiver(restart: () => Promise<void>) {
   const control = '/control/' + randomUUID();
   let expected: Reference | undefined;
   let unavailable = false;
@@ -17,6 +17,7 @@ export async function startReceiver() {
     try {
       const data = JSON.parse(Buffer.concat(chunks).toString());
       if (req.url === control) {
+        if (data.restart) await restart();
         if (data.reset) {
           expected = undefined;
           counts = { attempts: 0, received: 0, invalid: 0 };
@@ -63,7 +64,7 @@ export async function startReceiver() {
   };
 }
 
-export async function receiver(settings: { expected?: Reference; unavailable?: boolean; reset?: boolean } = {}) {
+export async function receiver(settings: { expected?: Reference; unavailable?: boolean; reset?: boolean; restart?: boolean } = {}) {
   const url = new URL(process.env.SLIP_REPORT_CONTROL!);
   if (url.hostname !== '127.0.0.1' || url.protocol !== 'http:') throw Error('Local receiver required');
   const response = await fetch(url, { method: 'POST', body: JSON.stringify(settings), redirect: 'error' });
