@@ -14,6 +14,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import postgres from 'postgres';
+import { startReceiver } from '../tests/support/receiver.ts';
 import { storageRelay } from './relay.ts';
 import { secureOrigin } from './loopback.ts';
 import { storage, setup, bucket } from './bucket.ts';
@@ -62,7 +63,7 @@ type Report = {
   steps: Check[];
   preflight: Check[];
   cases: CaseOutcome[];
-  cleanup: { relay?: string; https?: string; app: string; stack: string; work: string };
+  cleanup: { receiver?: string; relay?: string; https?: string; app: string; stack: string; work: string };
   scan: { ok: boolean; hits: ScanHit[] };
   errors: string[];
 };
@@ -125,6 +126,8 @@ const publishLimit = 5;
 const publishWindowSeconds = 600;
 
 const state = {
+  receiver: null as Awaited<ReturnType<typeof startReceiver>> | null,
+  reports: [] as string[],
   relay: null as Awaited<ReturnType<typeof storageRelay>> | null,
   secure: null as Awaited<ReturnType<typeof secureOrigin>> | null,
   slice: '',
@@ -146,7 +149,6 @@ const state = {
   secret: randomBytes(32).toString('base64url'),
   fixture: '',
   stackUsed: false,
-  playwrightRan: false,
   interrupted: null as NodeJS.Signals | null,
   finishing: null as Promise<void> | null,
 };
@@ -386,8 +388,8 @@ function gitState(): void {
   if (status.status === 0) state.dirty = status.stdout.trim() !== '';
 }
 
-async function buildApp(): Promise<string> {
-  const result = await run('npm', ['run', 'build'], { cwd: repo, log: 'build.log', timeoutMs: 600_000 });
+async function buildApp(origin: string): Promise<string> {
+  const result = await run('npm', ['run', 'build'], { cwd: repo, env: { ...process.env, SLIP_ORIGIN: origin }, log: 'build.log', timeoutMs: 600_000 });
   if (result.code !== 0)
     throw new Error(`npm run build failed (${describeExit(result)}).\n${await tail('build.log')}`);
   return 'npm run build';
@@ -438,8 +440,8 @@ async function startStack(origin: string): Promise<string> {
   const config = JSON.parse(await readFile(join(repo, 'supabase/config.json'), 'utf8')) as Record<string, unknown>;
   setPath(config, 'project_id', stackProject);
   for (const [path, port] of stackPorts) setPath(config, path, port);
-  setPath(config, 'storage.enabled', state.slice === '03');
-  if (state.slice === '03') {
+  setPath(config, 'storage.enabled', state.secure !== null);
+  if (state.secure !== null) {
     setPath(config, 'auth.email.enable_confirmations', true);
   }
   setPath(config, 'auth.site_url', origin);
@@ -467,7 +469,7 @@ async function startStack(origin: string): Promise<string> {
       '--workdir',
       state.stackDir,
       '-x',
-      state.slice === '03'
+      state.secure !== null
         ? excludedServices.replace('storage-api,', '').replace(',postgrest', '')
         : excludedServices,
     ],
@@ -498,7 +500,7 @@ async function startStack(origin: string): Promise<string> {
     throw new Error(`supabase status has no ${keys.join(' or ')}.`);
   };
   state.stack = {
-    storageKey: state.slice === '03' ? read('SERVICE_ROLE_KEY') : undefined,
+    storageKey: state.secure !== null ? read('SERVICE_ROLE_KEY') : undefined,
     apiUrl: read('API_URL'),
     dbUrl: read('DB_URL'),
     mailpitUrl: read('MAILPIT_URL', 'INBUCKET_URL'),
@@ -514,7 +516,7 @@ async function startStack(origin: string): Promise<string> {
   return `project ${stackProject}: API ${state.stack.apiUrl}, inbox ${state.stack.mailpitUrl}`;
 }
 
-async function startApp(origin: string, port: number, stack: Stack): Promise<string> {
+function appEnv(origin: string, port: number, stack: Stack, limited: boolean): NodeJS.ProcessEnv {
   const secret = state.secret;
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH,
@@ -525,14 +527,50 @@ async function startApp(origin: string, port: number, stack: Stack): Promise<str
     SLIP_ORIGIN: origin,
     SUPABASE_URL: state.relay?.url ?? stack.apiUrl,
     SLIP_STORAGE_KEY: stack.storageKey,
-    SLIP_UNLOCK_LIMIT: '2',
-    SLIP_UPLOAD_LIMIT: '14',
     SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
     DATABASE_URL: stack.dbUrl,
     SLIP_SECRET: secret,
-    SLIP_PUBLISH_LIMIT: String(publishLimit),
-    SLIP_PUBLISH_WINDOW_SECONDS: String(publishWindowSeconds),
   };
+  if (state.slice === '04') {
+    env.NODE_ENV = 'production';
+    env.NODE_OPTIONS = '--import=./scripts/require-release.ts';
+    env.SLIP_APP_REGION = 'local';
+    env.SLIP_SUPABASE_REGION = 'local';
+    env.SLIP_REPORT_URL = state.receiver!.url;
+  }
+  if (limited || state.slice !== '04') {
+    env.SLIP_UNLOCK_LIMIT = '2';
+    env.SLIP_UPLOAD_LIMIT = limited ? '2' : '14';
+    env.SLIP_PUBLISH_LIMIT = limited ? '2' : String(publishLimit);
+    env.SLIP_PUBLISH_WINDOW_SECONDS = String(publishWindowSeconds);
+  }
+  return env;
+}
+
+async function checkRelease(env: NodeJS.ProcessEnv): Promise<string> {
+  const required = [
+    'SLIP_ORIGIN', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SLIP_SECRET',
+    'SLIP_STORAGE_KEY', 'DATABASE_URL', 'SLIP_APP_REGION', 'SLIP_SUPABASE_REGION', 'SLIP_REPORT_URL',
+  ];
+  const invalid = [
+    ...required.map((key) => ({ [key]: '' })),
+    { SLIP_SUPABASE_REGION: 'elsewhere' },
+    { SLIP_REPORT_URL: 'https://example.invalid/report' },
+  ];
+  // Load the real startup command without opening a second listener.
+  for (const override of [{}, ...invalid]) {
+    const result = await run('npm', ['start', '--silent'], {
+      cwd: repo, log: 'startup.log', timeoutMs: 15000,
+      env: { ...env, ...override, NODE_OPTIONS: '', ASTRO_NODE_AUTOSTART: 'disabled' },
+    });
+    const key = Object.keys(override)[0];
+    if (result.code !== (key ? 1 : 0)) throw Error(key ? 'Expected startup to reject ' + key : 'Valid startup failed');
+  }
+  return 'Accepted matching local regions. Rejected missing settings, region mismatch and external delivery.';
+}
+
+async function startApp(origin: string, port: number, stack: Stack, limited = false): Promise<string> {
+  const env = appEnv(origin, port, stack, limited);
   if (state.finishing) throw new Error('the run is stopping');
   const log = openSync(join(state.runDir, 'app.log'), 'a');
   const app = spawn(process.execPath, [join(repo, 'dist/server/entry.mjs')], {
@@ -603,12 +641,12 @@ async function runPreflight(origin: string, stack: Stack): Promise<void> {
   );
 }
 
-async function runCases(origin: string, stack: Stack): Promise<void> {
+async function runCases(origin: string, stack: Stack, cases: string[]): Promise<void> {
   const sensitiveFile = join(state.workDir, 'sensitive.jsonl');
-  await writeFile(sensitiveFile, '');
-  const files = state.cases.map((name) => `tests/slice-${state.slice}/${name}.spec.ts`);
-  say(`  run   ${state.cases.join(', ')}`);
-  state.playwrightRan = true;
+  const report = join(state.workDir, 'playwright-' + state.reports.length + '.json');
+  state.reports.push(report);
+  const files = cases.map((name) => `tests/slice-${state.slice}/${name}.spec.ts`);
+  say(`  run   ${cases.join(', ')}`);
   const result = await run(
     join(repo, 'node_modules/.bin/playwright'),
     ['test', '--config', join(repo, 'playwright.config.ts'), ...files],
@@ -625,7 +663,8 @@ async function runCases(origin: string, stack: Stack): Promise<void> {
         SLIP_RELAY: state.relay?.control,
         SLIP_BASE_URL: origin,
         SLIP_UPGRADE_FIXTURE: state.fixture,
-        SLIP_PLAYWRIGHT_REPORT: join(state.workDir, 'playwright.json'),
+        SLIP_PLAYWRIGHT_REPORT: report,
+        SLIP_REPORT_CONTROL: state.receiver?.control,
         SLIP_PLAYWRIGHT_OUTPUT: join(state.workDir, 'test-results'),
         SLIP_SENSITIVE_FILE: sensitiveFile,
         MAILPIT_URL: stack.mailpitUrl,
@@ -635,15 +674,19 @@ async function runCases(origin: string, stack: Stack): Promise<void> {
       },
     },
   );
-  if (result.error) state.errors.push(`Playwright ${result.error}.`);
+  if (result.code !== 0) state.errors.push(`Playwright ${describeExit(result)}.`);
 }
 
 async function execute(): Promise<void> {
   gitState();
-  if (!(await step('build', buildApp))) return;
   const port = await freePort();
-  if (state.slice === '03') state.secure = await secureOrigin(state.workDir, port);
+  if (['03', '04'].includes(state.slice)) state.secure = await secureOrigin(state.workDir, port);
   const origin = state.secure?.origin ?? `http://127.0.0.1:${port}`;
+  if (!(await step('build', () => buildApp(origin)))) return;
+  if (state.slice === '04') {
+    state.receiver = await startReceiver();
+    state.credentials.push({ category: 'receiver', value: state.receiver.control });
+  }
   state.credentials.push({ category: 'credential', value: state.secret });
   if (!(await step('stack', () => startStack(origin)))) return;
   const stack = state.stack;
@@ -696,6 +739,8 @@ async function execute(): Promise<void> {
     state.relay = await storageRelay(stack.apiUrl);
     state.credentials.push({ category: 'relay', value: state.relay.control });
   }
+  if (state.cases.includes('standalone') &&
+      !(await step('release settings', () => checkRelease(appEnv(origin, port, stack, false))))) return;
   if (!(await step('app', () => startApp(origin, port, stack)))) return;
   await runPreflight(origin, stack);
   if (state.secure && stack.storageKey) {
@@ -739,7 +784,15 @@ async function execute(): Promise<void> {
       state.preflight,
     );
   }
-  if (state.preflight.every((check) => check.ok)) await runCases(origin, stack);
+  if (!state.preflight.every((check) => check.ok)) return;
+  const normal = state.cases.filter((name) => name !== 'request-limits');
+  if (normal.length) await runCases(origin, stack, normal);
+  if (state.cases.includes('request-limits') && !state.finishing) {
+    await stopApp();
+    if (await step('low limits', () => startApp(origin, port, stack, true))) {
+      await runCases(origin, stack, ['request-limits']);
+    }
+  }
 }
 
 async function stopApp(): Promise<string> {
@@ -783,7 +836,10 @@ async function stopStack(): Promise<string> {
 
 async function recordedSecrets(): Promise<Secret[]> {
   const file = join(state.workDir, 'sensitive.jsonl');
-  if (!existsSync(file)) return [];
+  if (!existsSync(file)) {
+    if (state.reports.length) state.errors.push('Missing fixture scan inputs.');
+    return [];
+  }
   const secrets: Secret[] = [];
   for (const line of (await readFile(file, 'utf8')).split('\n')) {
     if (!line.trim()) continue;
@@ -798,6 +854,7 @@ async function recordedSecrets(): Promise<Secret[]> {
     }
     state.errors.push('sensitive.jsonl has an unreadable line, so the scan cannot be trusted.');
   }
+  if (state.reports.length && !secrets.length) state.errors.push('Empty fixture scan inputs.');
   return secrets;
 }
 
@@ -818,16 +875,15 @@ function walk(
 async function collectCases(secrets: Secret[]): Promise<{ cases: CaseOutcome[]; errors: string[] }> {
   const errors: string[] = [];
   const clean = (text: string): string => redact(stripAnsi(text), secrets).trim();
-  const file = join(state.workDir, 'playwright.json');
-  let report: PwReport = {};
-  if (existsSync(file)) {
+  const report: Required<PwReport> = { suites: [], errors: [] };
+  for (const file of state.reports) {
     try {
-      report = JSON.parse(await readFile(file, 'utf8')) as PwReport;
+      const result = JSON.parse(await readFile(file, 'utf8')) as PwReport;
+      report.suites.push(...(result.suites ?? []));
+      report.errors.push(...(result.errors ?? []));
     } catch {
-      errors.push('Playwright wrote a JSON report that does not parse.');
+      errors.push(clean(`Playwright report missing or invalid.\n${await tail('playwright.log')}`));
     }
-  } else if (state.playwrightRan) {
-    errors.push(clean(`Playwright wrote no JSON report.\n${await tail('playwright.log')}`));
   }
   for (const error of report.errors ?? []) errors.push(clean(`Playwright: ${error.message ?? 'unknown error'}`));
 
@@ -878,13 +934,19 @@ async function collectCases(secrets: Secret[]): Promise<{ cases: CaseOutcome[]; 
   return { cases, errors };
 }
 
-async function scanAppLog(secrets: Secret[]): Promise<ScanHit[]> {
-  const file = join(state.runDir, 'app.log');
-  if (!existsSync(file)) return [];
-  const categories = leaks(await readFile(file, 'utf8'), secrets);
-  if (!categories.length) return [];
-  await rm(file, { force: true });
-  return [{ file: 'app.log', categories }];
+async function scanLogs(secrets: Secret[]): Promise<ScanHit[]> {
+  const hits: ScanHit[] = [];
+  for (const file of state.secure ? ['app.log', 'proxy.log'] : ['app.log']) {
+    const path = join(state.runDir, file);
+    const text = existsSync(path) ? await readFile(path, 'utf8') : '';
+    const categories = leaks(text, secrets);
+    if (state.app && !text.trim()) categories.push('missing capture');
+    if (categories.length) {
+      await rm(path, { force: true });
+      hits.push({ file, categories });
+    }
+  }
+  return hits;
 }
 
 async function writeReport(report: Report, secrets: Secret[]): Promise<string> {
@@ -914,6 +976,7 @@ function finish(): Promise<void> {
 
 async function finishRun(): Promise<void> {
   for (const child of state.children) child.kill('SIGTERM');
+  await state.receiver?.stop();
   await state.secure?.stop();
   await state.relay?.stop();
   const app = await stopApp();
@@ -922,7 +985,7 @@ async function finishRun(): Promise<void> {
   const { cases, errors } = await collectCases(secrets);
   await rm(state.workDir, { recursive: true, force: true }).catch(() => {});
   const work = existsSync(state.workDir) ? 'not removed' : 'removed';
-  const hits = await scanAppLog(secrets);
+  const hits = await scanLogs(secrets);
 
   const cleanedUp =
     ['stopped', 'not started'].includes(app) && ['removed', 'not started'].includes(stack) && work === 'removed';
@@ -953,6 +1016,7 @@ async function finishRun(): Promise<void> {
     preflight: redactDeep(state.preflight, secrets),
     cases,
     cleanup: {
+      ...(state.receiver ? { receiver: 'stopped' } : {}),
       ...(state.secure ? { https: 'stopped' } : {}),
       ...(state.relay ? { relay: 'stopped' } : {}),
       app,

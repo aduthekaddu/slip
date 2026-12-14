@@ -7,7 +7,7 @@ const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 assert.equal(report.revision, head, 'Report belongs to a different revision');
 const slice = process.argv[3] ?? report.slice;
-assert(['01', '02', '03'].includes(slice) && slice === report.slice, 'Wrong slice');
+assert(['01', '02', '03', '04'].includes(slice) && slice === report.slice, 'Wrong slice');
 const directory = 'tests/slice-' + slice;
 const known = readdirSync(directory)
   .filter((f) => f.endsWith('.spec.ts'))
@@ -16,13 +16,18 @@ const known = readdirSync(directory)
 const [command, ...flags] = report.command.replace(' -- --case ', ' --case ').split(' --case ');
 assert([`npm run verify:${slice}`, `node scripts/verify.ts --slice ${slice}`].includes(command), 'Wrong command');
 const selected = flags.length ? [...new Set(flags)] : known;
-if (process.argv[3]) assert.deepEqual(selected, known, 'CI requires the entire suite');
+if (process.argv[3]) {
+  assert.equal(report.dirty, false, 'Release proof requires a clean checkout');
+  assert.equal(flags.length, 0, 'Release proof requires the full command');
+  assert.deepEqual(selected, known, 'CI requires the entire suite');
+}
 assert.deepEqual(
   report.cases.map((item) => item.name),
   selected,
   'Missing or unexpected cases',
 );
 const counts = {
+  layout: 2,
   'screenshot-upload': 2,
   'stage-cleanup': 2,
   'screenshot-draft': 4,
@@ -51,7 +56,9 @@ for (const item of report.cases) {
 }
 const checks = [...report.steps, ...report.preflight];
 const required = ['build', 'stack', 'upgrade 02', 'app', 'editor loads', 'Postgres answers', 'test inbox answers'];
-if (slice === '03') required.push('private Storage', 'HTTPS and confirmed identities');
+if (selected.includes('standalone')) required.push('release settings');
+if (selected.includes('request-limits')) required.push('low limits');
+if (['03', '04'].includes(slice)) required.push('private Storage', 'HTTPS and confirmed identities');
 if (selected.includes('upgrade-02')) required.push('migrate 02');
 if (selected.includes('upgrade-01')) required.push('migrate 01', 'repeat upgrade 02');
 for (const name of required)
@@ -60,8 +67,11 @@ for (const name of required)
     name,
   );
 assert(checks.every((check) => check.ok));
+assert.equal(checks.length, required.length);
+assert.equal(report.interrupted, null);
 assert.deepEqual(report.cleanup, {
-  ...(slice === '03' ? { https: 'stopped', relay: 'stopped' } : {}),
+  ...(slice === '04' ? { receiver: 'stopped' } : {}),
+  ...(['03', '04'].includes(slice) ? { https: 'stopped', relay: 'stopped' } : {}),
   app: 'stopped',
   stack: 'removed',
   work: 'removed',

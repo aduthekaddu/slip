@@ -9,7 +9,7 @@ export function secret(value = randomUUID() as string) {
   return value;
 }
 
-export function privacy(response: APIResponse) {
+export function privacy(response: Pick<APIResponse, 'headers'>) {
   const headers = response.headers();
   expect(headers['cache-control']).toContain('no-store');
   expect(headers['referrer-policy']).toBe('no-referrer');

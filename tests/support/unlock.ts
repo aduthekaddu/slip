@@ -11,6 +11,7 @@ export async function unlock(page: Page, url: string, password: string, status =
   const waiting = page.waitForResponse((r) => r.url().endsWith('/unlock'));
   await page.getByRole('button', { name: 'Unlock' }).click();
   const response = await waiting;
+  privacy(response);
   expect(response.status()).toBe(status);
   if (status === 429) expect(Number(response.headers()['retry-after'])).toBeGreaterThan(0);
   if (status === 200) {

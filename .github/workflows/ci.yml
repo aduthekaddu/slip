@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        slice: ['01', '02', '03']
+        slice: ['01', '02', '03', 'release']
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install local HTTPS tools
-        if: matrix.slice == '03'
+        if: matrix.slice == '03' || matrix.slice == 'release'
         run: sudo apt-get update && sudo apt-get install -y openssl libnss3-tools
       - run: npm ci
       - run: npm run check
@@ -37,12 +37,17 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
-          npm run verify:${{ matrix.slice }}
+          if [[ "${{ matrix.slice }}" == release ]]; then
+            docker info --format '{{.ServerVersion}}'
+            npm run verify:release
+            exit
+          fi
+          npm run verify:${{ matrix.slice }} > "$RUNNER_TEMP/verify.log" 2>&1
           node .agents/skills/verify-slip/doctor.mjs "$RUNNER_TEMP"/slip-verify-${{ matrix.slice }}-*/report.json "${{ matrix.slice }}"
 
       # Exclude log text, error messages and browser data even if the scan failed.
       - name: Extract failure summary
-        if: failure() && steps.suite.outcome == 'failure'
+        if: failure() && steps.suite.outcome == 'failure' && matrix.slice != 'release'
         run: |
           jq '{
             revision, outcome, exitCode, durationMs,
@@ -53,7 +58,7 @@ jobs:
             cleanup, scan
           }' "$RUNNER_TEMP"/slip-verify-${{ matrix.slice }}-*/report.json > "$RUNNER_TEMP/summary.json"
       - uses: actions/upload-artifact@v6
-        if: failure() && steps.suite.outcome == 'failure'
+        if: failure() && steps.suite.outcome == 'failure' && matrix.slice != 'release'
         with:
           name: slice-${{ matrix.slice }}-failure
           path: ${{ runner.temp }}/summary.json

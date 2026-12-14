@@ -89,3 +89,4 @@ Reserve space for each screenshot with its stored dimensions. Load screenshots b
 1. Add sign-in and publish text to a public or link-only URL. Verify collisions, public access, and retry behavior.
 2. Add Markdown, pinned versions, raw text, and **My shares**. Verify restore, expiry, revocation, and deletion.
 3. Add private invitations, optional link passwords, and screenshots. Verify the full read-access matrix before release.
+4. [Check release readiness](docs/slices/04-release-readiness.md). Verify public share reporting, the standalone build, request limits, response headers, logs, and local reader and editor performance.

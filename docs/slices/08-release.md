@@ -1,5 +1,7 @@
 # 08. Verify the release
 
+> Earlier checklist. Follow [Slice 04](04-release-readiness.md) for the current suite names and build order. Slices 01 through 03 cover the earlier checks 01 through 07.
+
 A reader can report an abusive public share, and the built app passes all [release checks](../../SPEC.md#release-checks).
 
 ## Build
