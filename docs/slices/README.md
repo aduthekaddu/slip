@@ -8,6 +8,7 @@ Follow the [spec's build order](../../SPEC.md#build-order). Use one pull request
 | [02. Markdown, versions and My shares](02-markdown-and-my-shares.md) | 01 | `npm run verify:02` covers text readers, raw source, owner history, restore and access changes. Keep 01 passing. |
 | [03. Private invitations, link passwords and screenshots](03-private-links-and-screenshots.md) | 02 | `npm run verify:03` covers verified recipients, browser unlocks, screenshot recovery, cleanup and the full read matrix. Keep 01 and 02 passing. |
 | [04. Release readiness](04-release-readiness.md) | 03 | `npm run verify:release` runs 01 through 03, then checks public share reporting, the standalone build, request limits, headers, logs and local performance. |
+| [05. Report delivery and staging](05-report-delivery.md) (proposed) | 04 | Extend the release suite to prove one durable receipt across retries and restarts. Rehearse with synthetic reports in staging only after approval. |
 
 ## Earlier release checklists
 
