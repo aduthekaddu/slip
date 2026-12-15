@@ -13,7 +13,7 @@ export type SharedNote = {
   version: number;
   publishedAt: Date;
 };
-export type ShortNote = SharedNote & { id: string; slug: string; visibility: Visibility; owner: boolean };
+export type ShortNote = SharedNote & { id: string; slug: string; visibility: Visibility; owner: boolean; publicEditing: boolean; revision: number };
 
 type Address = { slug: string } | { token: string };
 
@@ -39,6 +39,7 @@ export async function readVersion(
   number: string | undefined,
   viewer: Viewer | null,
   cookies: AstroCookies,
+  guest?: string,
 ) {
   const version = number === undefined ? null : versionNumber(number);
   if (number !== undefined && version === null) return null;
@@ -58,7 +59,8 @@ export async function readVersion(
           where i.share_id=s.id and i.account_id=${viewer?.id ?? null} and i.email=${viewer?.email ?? null})))`
       : sql`s.visibility='link' and l.token_digest=${tokenDigest(at.token)}`;
   const [note] = await sql<(ShortNote & { locked: boolean })[]>`
-    select ${imageList()},(${challenge}) as locked, s.id, s.slug, s.visibility, s.owner_id is not distinct from ${viewer?.id ?? null} as owner,
+    select ${imageList()},(${challenge}) as locked, s.id, s.slug, s.visibility, s.owner_id is not distinct from ${viewer?.id ?? guest ?? null} as owner,
+           s.public_editing as "publicEditing", s.policy_revision as revision,
            v.source, v.format, v.number as version, v.published_at as "publishedAt"
     from slip.shares s join slip.versions v on v.share_id = s.id and v.number = coalesce(${version}::int, s.current_version)
     left join slip.links l on l.share_id=s.id and l.retired_at is null

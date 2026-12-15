@@ -8,6 +8,14 @@ const { note } = Astro.props;
 
 <section class="management access">
   <h2>Access</h2>
+  {note.enabled && note.visibility === 'public' && (
+    <div>
+      <p>With shared editing on, anyone who guesses this URL or gets a forwarded link can change the text. Earlier versions stay available.</p>
+      <button type="button" class="quiet" data-action={note.publicEditing ? 'stop-editing' : 'allow-editing'}>
+        {note.publicEditing ? 'Stop shared editing' : 'Allow anyone with this public link to edit'}
+      </button>
+    </div>
+  )}
   {note.visibility === 'link' && (
     <>
       <p>

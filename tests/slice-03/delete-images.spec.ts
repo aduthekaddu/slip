@@ -15,7 +15,7 @@ test('cancel, confirm, and repeat image cleanup', async ({ context }) => {
   const { page } = await signIn(context, 'delete');
   await attach(page);
   const { slug, shareId, url } = await publishImage(page);
-  await page.goto(url);
+  await page.goto(url + '?read');
   const src = await page.locator('#reader-note img').getAttribute('src');
   const [image] = await withDatabase(
     (sql) => sql`select object_key from slip.screenshots where share_id=${shareId}`,

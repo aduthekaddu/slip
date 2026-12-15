@@ -133,7 +133,7 @@ for (const stored of [false, true]) {
     await openSignIn(editor);
     await authenticate(editor, uniqueEmail('startup'));
     const share = await publishImage(editor);
-    await editor.goto(share.url);
+    await editor.goto(share.url + '?read');
     const reader = editor.locator('#reader-note');
     expect((await reader.textContent())?.trim() === prefix + early + '!').toBe(true);
     const images = reader.locator('img');

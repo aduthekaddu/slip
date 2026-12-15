@@ -16,7 +16,7 @@ test('publish screenshots in source order and start a blank note', async ({ cont
   await waitForSaved(page);
   const share = await publishImage(page);
   const reader = await context.newPage();
-  await reader.goto(share.url);
+  await reader.goto(share.url + '?read');
   const images = reader.locator('#reader-note img');
   await expect(images).toHaveCount(2);
   await expect(images.first()).toHaveAttribute('width', '60');
@@ -62,7 +62,7 @@ for (const method of ['picker', 'paste']) {
     await expect(page.locator('#issued')).toBeVisible();
     const url = await page.locator('#issued-url').inputValue();
     track(url);
-    await page.goto(url);
+    await page.goto(url + '?read');
     const note = page.locator('#reader-note');
     await expect(note).toHaveText('ab');
     await expect(note.locator('img')).toHaveCount(1);
@@ -108,7 +108,7 @@ for (const action of ['move', 'undo', 'move across reload', 'delete']) {
     const count = action === 'delete' ? 0 : action === 'move across reload' ? 2 : 1;
     expect.soft(await alt(page).count(), 'Recovered screenshots').toBe(count);
     const share = await publishImage(page);
-    await page.goto(share.url);
+    await page.goto(share.url + '?read');
     const note = page.locator('#reader-note');
     expect((await note.textContent())?.trim() === prose, 'Reader contains no literal marker').toBe(true);
     const images = note.locator('img');

@@ -36,6 +36,7 @@ async function cleanup() {
       await tx`delete from slip.writers w where account_id is null
         and not exists(select from slip.guest_requests where owner_id=w.id)
         and not exists(select from slip.shares where owner_id=w.id)
+        and not exists(select from slip.publish_receipts where owner_id=w.id)
         and not exists(select from slip.publish_events where owner_id=w.id)
         and not exists(select from slip.upload_attempts where owner_id=w.id)
         and not exists(select from slip.staged_uploads where owner_id=w.id)`;

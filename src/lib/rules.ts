@@ -58,6 +58,7 @@ export type CreatePayload = {
   visibility: Visibility;
 };
 export type EditPayload = {
+  publicRevision?: number;
   kind: 'edit';
   images?: Attachment[];
   format?: Format;
@@ -113,7 +114,7 @@ export type PublishFailure =
       };
     }
   | { code: 'unauthenticated' | 'account_changed' | 'refresh_required' }
-  | { code: 'not_found' }
+  | { code: 'not_found' | 'keep_images' }
   | { code: 'slug_taken' }
   | { code: 'conflict'; current: number }
   | { code: 'request_reused' }

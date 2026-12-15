@@ -4,11 +4,15 @@
 
 ## Quick sharing
 
-Open `/share/1000` or `/share/kaddu` and write a note. A readable share opens in the reader. Otherwise the browser offers a separate new draft at that address. Only **Publish** checks and claims the address. A collision keeps the draft. New notes start **Public**. Choose **Link-only** to send a separate random link or **Private** to sign in and invite people.
+Open `/share/10000` and paste text. At a free address, **Autosave** publishes a public note after a short pause. Wait for **Live** before sending the address. An empty note never claims the address. If someone else claims it first, your text stays on this device. Turn off **Autosave** before typing to publish by hand. The home page, changed addresses, screenshot changes, **Link-only**, and **Private** require **Publish**.
+
+Open your public link to keep editing. Each changed save creates a version. Use **Read** for the reader or open a numbered version to view that snapshot. If a save fails, keep the draft and retry. If another writer published first, review the latest version before combining changes.
+
+By default, other people can read and copy. In **Manage**, choose **Allow anyone with this public link to edit** to let visitors choose **Edit** and change the text. Anyone who guesses the address can edit too. Only the author can change access, manage screenshots, or restore versions. **Stop shared editing**, revocation, and changing visibility turn off shared editing. Changing back to Public keeps it off.
 
 Guests can add screenshots and use **My shares** in the same browser. A guest cookie lasts 90 days from first use. Clearing it or letting it expire removes management access. Published links keep working. Signing in shows a separate account library. Sign out to return to the browser library.
 
-Apply `20261215010000_guest_writers.sql` after earlier migrations with traffic stopped. It keeps existing account IDs, links and receipts and adds browser writers outside Auth. Keep `SLIP_SECRET` stable. Preserve request lengths at the proxy. Guest publish bodies allow 1 MiB and management requests allow 16 KiB. The screenshot limit below also applies to guests.
+Apply `20261215010000_guest_writers.sql` and then `20261215020000_public_editing.sql` after earlier migrations with traffic stopped. These migrations keep existing accounts, links and receipts, add browser writers outside Auth and leave shared editing off. Keep `SLIP_SECRET` stable. Preserve request lengths at the proxy. Guest publish bodies allow 1 MiB and management requests allow 16 KiB. The screenshot limit below also applies to guests.
 
 | Limit per ten minutes | Per guest | Across guests |
 | --- | ---: | ---: |
@@ -47,7 +51,7 @@ npm run dev -- --host 127.0.0.1 --port 4321
 
 Open the address in `SLIP_ORIGIN`. To test email sign-in, open the Mailpit inbox shown by `npx supabase status`. If you change the browser origin, update the Supabase Auth redirect allowlist to match.
 
-Publishing allows 60 successful writes per account in a rolling 10-minute window by default. Set `SLIP_PUBLISH_LIMIT` and `SLIP_PUBLISH_WINDOW_SECONDS` to positive integers to override these values. Replaying a completed request does not consume quota. Keep `SLIP_SECRET` stable so the server can recover the original link for a retry or an edit.
+Publishing allows 60 successful writes per account in a rolling 10-minute window by default. Set `SLIP_PUBLISH_LIMIT` and `SLIP_PUBLISH_WINDOW_SECONDS` to positive integers to override these values. An unchanged public save creates only a receipt. Slip refuses a new unchanged save once the writer has that many receipts in the window, including receipts for new versions. Unchanged saves leave the full version quota available. Replaying a completed request does not consume quota. Keep `SLIP_SECRET` stable so the server can recover the original link for a retry or an edit.
 
 ### Share a screenshot
 

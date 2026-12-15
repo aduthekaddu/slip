@@ -8,6 +8,7 @@ type Policy = {
   visibility: Visibility;
   current: number;
   revision: number;
+  publicEditing: boolean;
   expires: Date | null;
   expired: boolean;
   revoked: boolean;
@@ -26,7 +27,7 @@ export function accessLabel(s: Policy) {
 }
 
 function policy() {
-  return db()`s.id,s.slug,s.visibility,s.current_version as current,s.policy_revision as revision,
+  return db()`s.id,s.slug,s.visibility,s.current_version as current,s.policy_revision as revision,s.public_editing as "publicEditing",
     s.expires_at as expires,s.revoked_at is not null as revoked,
     coalesce(s.expires_at <= slip.policy_now(),false) as expired,slip.enabled(s) as enabled`;
 }

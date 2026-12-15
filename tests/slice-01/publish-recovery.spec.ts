@@ -33,6 +33,7 @@ test('a conflicting edit survives reload in tabs sharing IndexedDB', async ({ co
   const edit = `/share/${share.slug}/edit`;
   const other = await context.newPage();
   await openComposer(page, edit);
+  await page.getByRole('checkbox', { name: 'Autosave' }).uncheck();
   const unsent = text();
   await noteBox(page).fill(unsent);
   await waitForSaved(page);
@@ -66,7 +67,7 @@ test('a conflicting edit survives reload in tabs sharing IndexedDB', async ({ co
   expect(failureCode(refused.body)).toBe('conflict');
   await expect(alertLine(page)).toContainText('Version 2');
   await expect(noteBox(page)).toHaveValue(unsent);
-  await other.goto(share.url);
+  await other.goto(share.url + '?read');
   await expect(other.getByText(winning, { exact: true })).toBeVisible();
   expect(await sharesOf(email)).toMatchObject([{ current_version: 2, versions: 2 }]);
   observe('Reader shows the winner at version 2. The other tab received 409 conflict and kept its text in memory.');
@@ -83,6 +84,7 @@ for (const mode of ['generated', 'chosen', 'edit', 'session-expired']) {
     if (mode === 'edit') {
       const initial = await create(page);
       await openComposer(page, `/share/${initial.slug}/edit`);
+      await page.getByRole('checkbox', { name: 'Autosave' }).uncheck();
     } else {
       await openComposer(page);
       if (mode === 'chosen') await enterSlug(page, randomUUID());
@@ -148,7 +150,7 @@ for (const mode of ['generated', 'chosen', 'edit', 'session-expired']) {
     expect(retry.body).toEqual({ ...lost, replayed: true });
     expect(shares).toMatchObject([{ id: lost.shareId, versions: lost.version, current_version: lost.version }]);
     const reader = await context.newPage();
-    await reader.goto(lost.url);
+    await reader.goto(lost.url + '?read');
     await expect(reader.getByText(submitted, { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Continue draft' }).click();
     await waitForSaved(page);

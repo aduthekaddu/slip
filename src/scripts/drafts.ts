@@ -6,10 +6,11 @@ import {
   type Format,
   type RestoreRequest,
   type PublishPayload,
+  type PublishSuccess,
   type Visibility,
 } from '../lib/rules.ts';
 
-export type DraftKey = 'new' | `new:${string}` | `share:${string}`;
+export type DraftKey = 'new' | `new:${string}` | `share:${string}` | `shared:${string}`;
 
 export type Draft = {
   key: DraftKey;
@@ -21,11 +22,13 @@ export type Draft = {
   visibility: Visibility; // used only by 'new'
   base: number | null; // the version this text is based on; null for 'new'
   pending: {
+    live?: boolean;
     phase?: 'uploading' | 'confirming';
     requestId: string;
     payload: PublishPayload;
     expectedAccount?: string;
   } | null;
+  autosave?: boolean;
   validated?: boolean;
   savedAt: number;
 };
@@ -168,7 +171,7 @@ function bySlot(images: Attachment[] = []) {
 export async function settlePublish(
   key: DraftKey,
   request: NonNullable<Draft['pending']>,
-  version: number,
+  share: PublishSuccess,
   copies = new Map<string, { file: Blob; digest: string }>(),
 ): Promise<void> {
   const db = await open();
@@ -190,7 +193,23 @@ export async function settlePublish(
         ? current.base === payload.base
         : current.slug === payload.slug && current.visibility === payload.visibility);
     if (unchanged) drafts.delete(key);
-    else {
+    else if (request.live && payload.kind === 'create') {
+      const destination: DraftKey = `share:${share.shareId}`;
+      const edit = (await result(drafts.get(destination))) as Draft | undefined;
+      const recovered = { ...current, pending: null, autosave: false };
+      // The responding tab may already have saved its own continuation.
+      if (!edit) {
+        drafts.put({ ...recovered, key: destination, base: share.version });
+        drafts.delete(key);
+      } else if (edit.base === share.version && edit.source === current.source &&
+        edit.format === current.format && bySlot(edit.images) === bySlot(current.images) &&
+        bySlot(edit.detached) === bySlot(current.detached)) {
+        drafts.delete(key);
+      } else {
+        // Keep both drafts. The original remains available at /?draft=<slug>.
+        drafts.put(recovered);
+      }
+    } else {
       if (payload.kind === 'edit' && current.base === payload.base) {
         const published = new Set(payload.images?.map((item) => item.imageId));
         const omitted = [...(current.images ?? []), ...(current.detached ?? [])].flatMap((item) =>
@@ -207,7 +226,7 @@ export async function settlePublish(
             const file = await response.blob();
             copies.set(id, { file, digest: await digest(file) });
           }
-          return settlePublish(key, request, version, copies);
+          return settlePublish(key, request, share, copies);
         }
         const rebase = (item: Attachment): Attachment => {
           const copy = item.imageId && copies.get(item.imageId);
@@ -218,7 +237,7 @@ export async function settlePublish(
         };
         current.images = current.images?.map(rebase);
         current.detached = current.detached?.map(rebase);
-        current.base = version;
+        current.base = share.version;
       }
       drafts.put({ ...current, pending: null });
     }

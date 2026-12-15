@@ -26,7 +26,7 @@ for (const lost of [false, true])
     expect((await alt(page).inputValue()) === label).toBe(true);
     const share = await publishImage(page);
     expect(share.version).toBe(1);
-    await page.goto(share.url);
+    await page.goto(share.url + '?read');
     const src = await page.locator('#reader-note img').getAttribute('src');
     expect((await (await page.request.get(src!)).body()).equals(bytes)).toBe(true);
     const rows = await withDatabase(

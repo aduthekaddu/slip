@@ -16,6 +16,8 @@ const fields = {
   'set-expiry': ['expiresAt'],
   'clear-expiry': [],
   visibility: ['visibility'],
+  'allow-editing': [],
+  'stop-editing': [],
   revoke: [],
   reopen: [],
   'replace-link': [],
@@ -27,6 +29,7 @@ type State = {
   visibility: Visibility;
   current_version: number;
   policy_revision: number;
+  public_editing: boolean;
   revoked_at: Date | null;
   expires_at: Date | null;
   enabled: boolean;
@@ -82,7 +85,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     await lockOwner(sql, owner);
     if (inviting && email) await lockAddress(sql, email);
     const [s] = await sql<State[]>`
-      select s.slug,s.current_version,s.visibility,s.policy_revision,s.revoked_at,s.expires_at,
+      select s.slug,s.current_version,s.visibility,s.policy_revision,s.public_editing,s.revoked_at,s.expires_at,
         slip.enabled(s) as enabled,slip.policy_now() as now
       from slip.shares s where s.id=${shareId} and owner_id=${owner} and deleted_at is null for update`;
     if (!s) return json({ code: 'not_found' }, 404);
@@ -92,6 +95,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     let revoked = s.revoked_at;
     let next = s.visibility;
     let deleted = false;
+    let publicEditing = s.public_editing && s.enabled;
     switch (action) {
       case 'set-password':
       case 'remove-password':
@@ -124,6 +128,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       case 'clear-expiry':
         if (!expiry) return conflict();
         expiry = null;
+        break;
+      case 'allow-editing':
+      case 'stop-editing':
+        if (!s.enabled || next !== 'public' || publicEditing === (action === 'allow-editing')) return conflict();
+        publicEditing = action === 'allow-editing';
         break;
       case 'revoke':
         if (revoked) return conflict();
@@ -167,6 +176,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         await sql`update slip.links set password_hash=${previous.password_hash} where share_id=${shareId} and retired_at is null`;
     }
     await sql`update slip.shares set visibility=${next},expires_at=${expiry},revoked_at=${revoked},
+      public_editing=${publicEditing && next === 'public' && !deleted && !revoked},
       deleted_at=${deleted ? s.now : null},policy_revision=policy_revision+1 where id=${shareId}`;
     if (deleted) return json({ deleted: true });
     const { url } = await destination(sql, owner, shareId);

@@ -65,7 +65,7 @@ test('literal plain text and server-rendered Markdown with two copyable code blo
       await noteBox(page).fill('   ');
       await publishButton(page).click();
       await expect(noteBox(page)).toBeFocused();
-      await page.goto(url);
+      await page.goto(url + '?read');
       await page.locator('#theme-toggle').click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const buttons = page.getByRole('button', { name: 'Copy', exact: true });
