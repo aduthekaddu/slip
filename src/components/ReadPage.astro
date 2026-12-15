@@ -10,16 +10,25 @@ interface Props {
   note: ShortNote | null | 'locked';
 }
 const { note } = Astro.props;
+const latest = Astro.params.slug && !Astro.params.number;
+const publicNote = latest && note && note !== 'locked' && note.visibility === 'public' ? note : null;
+const editing = publicNote && (publicNote.owner
+  ? !Astro.url.searchParams.has('read')
+  : publicNote.publicEditing && Astro.url.searchParams.has('edit'));
+const editPath = publicNote?.publicEditing && !publicNote.owner ? '?edit' :
+  note && note !== 'locked' && note.owner ? `/share/${note.slug}/edit` : undefined;
 ---
 
 <Page
   title={note === 'locked' ? 'Enter password · Slip' : note ? 'A note on Slip' : 'Nothing to read here · Slip'}
   share
 >
-  {note === 'locked' ? (
+  {editing && publicNote ? (
+    <Composer edit={{ ...publicNote, enabled: true }} />
+  ) : note === 'locked' ? (
     <Unlock />
   ) : note ? (
-    <Reader note={note} editPath={note.owner ? `/share/${note.slug}/edit` : undefined} />
+    <Reader note={note} editPath={editPath} />
   ) : (
     <>
       <Missing />

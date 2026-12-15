@@ -7,7 +7,7 @@ import { signIn } from '../support/session.ts';
 test('a published note says how to change it', async ({ browser }) => {
   expectation(
     'After publishing, the editor says the text is published and points to Edit. Typing changes nothing and ' +
-      'brings that line forward. The edit page names the note it edits and offers Cancel back to the note.',
+      'brings that line forward. The edit page names the note it edits and offers a link to read it.',
   );
   const context = await browser.newContext();
   try {
@@ -36,11 +36,9 @@ test('a published note says how to change it', async ({ browser }) => {
     const bar = page.locator('#editing');
     await expect(bar, 'the edit page names the note').toContainText(`/share/${slug}`);
     await expect(bar, 'the edit page names the version').toContainText(/version 1/i);
-    const cancel = bar.getByRole('link', { name: 'Cancel', exact: true });
-    await expect(cancel, 'Cancel goes back to the note').toHaveAttribute('href', `/share/${slug}`);
-    await cancel.click();
-    await expect(page).toHaveURL(new RegExp(`/share/${slug}$`));
-    observe('The edit page showed what it edits and Cancel returned to the note: true');
+    await bar.getByRole('link', { name: 'Read', exact: true }).click();
+    await expect(page.locator('#reader-note')).toHaveText(text);
+    observe('The edit page showed the version. Read opened the published text.');
   } finally {
     await context.close();
   }

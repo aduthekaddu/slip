@@ -37,7 +37,7 @@ test('age a stage before commit, then commit ahead of cleanup', async ({ context
   await upload(page, file, data);
   const { url } = await post(page, body);
   await cleanup();
-  await page.goto(url);
+  await page.goto(url + '?read');
   const src = await page.locator('#reader-note img').getAttribute('src');
   expect((await (await page.request.get(src!)).body()).equals(file.buffer)).toBe(true);
   observe('Aged key removed with zero slug claims. Restaged exact intent survived the next sweep.');

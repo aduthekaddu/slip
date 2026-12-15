@@ -9,7 +9,7 @@ import {
   type Visibility,
 } from '../lib/rules.ts';
 
-export type DraftKey = 'new' | `new:${string}` | `share:${string}`;
+export type DraftKey = 'new' | `new:${string}` | `share:${string}` | `shared:${string}`;
 
 export type Draft = {
   key: DraftKey;
@@ -21,11 +21,13 @@ export type Draft = {
   visibility: Visibility; // used only by 'new'
   base: number | null; // the version this text is based on; null for 'new'
   pending: {
+    live?: boolean;
     phase?: 'uploading' | 'confirming';
     requestId: string;
     payload: PublishPayload;
     expectedAccount?: string;
   } | null;
+  autosave?: boolean;
   validated?: boolean;
   savedAt: number;
 };
@@ -189,7 +191,8 @@ export async function settlePublish(
       (payload.kind === 'edit'
         ? current.base === payload.base
         : current.slug === payload.slug && current.visibility === payload.visibility);
-    if (unchanged) drafts.delete(key);
+    // A live claim already moved any later typing to its new share key.
+    if (unchanged || (request.live && payload.kind === 'create')) drafts.delete(key);
     else {
       if (payload.kind === 'edit' && current.base === payload.base) {
         const published = new Set(payload.images?.map((item) => item.imageId));

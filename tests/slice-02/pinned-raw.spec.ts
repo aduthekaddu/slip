@@ -37,12 +37,14 @@ test('pin the first version and read both sources byte for byte', async ({ brows
     const popup = page.waitForEvent('popup');
     await page.getByRole('link', { name: 'Open', exact: true }).click();
     const editor = await popup;
-    // Slice 01 only exposes Edit on the owner short path.
-    if (visibility === 'link') await editor.goto('/share/' + slug);
-    await editor.getByRole('link', { name: 'Edit', exact: true }).click();
+    if (visibility === 'link') {
+      await editor.goto('/share/' + slug);
+      await editor.getByRole('link', { name: 'Edit', exact: true }).click();
+    }
     await expect(noteBox(editor)).toBeEditable();
     await noteBox(editor).fill(sources[1]!);
-    expect((await publishAndWait(editor)).status).toBe(200);
+    if (visibility === 'link') expect((await publishAndWait(editor)).status).toBe(200);
+    else await expect(editor.locator('#status')).toContainText('Live');
     await editor.close();
     const guest = await browser.newPage({ permissions: ['clipboard-read', 'clipboard-write'] });
     const latest = await guest.request.get(url, { maxRedirects: 0 });

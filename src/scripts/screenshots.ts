@@ -21,6 +21,7 @@ async function check(file: Blob) {
 export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
   const picker = element('screenshots', HTMLInputElement);
   const list = element('attachments', HTMLElement);
+  const shared = note.form?.dataset.shared === 'true';
   let items: Attachment[] = [];
   let detached: Attachment[] = [];
   const issues = new Map<string, string>();
@@ -57,7 +58,9 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
         image.src = URL.createObjectURL(file);
         urls.set(item.fileId!, image.src);
       } else if (item.imageId) {
-        image.src = previewPath(element('slug', HTMLInputElement).value, Number(list.dataset.version), item.imageId);
+        const slug = element('slug', HTMLInputElement).value;
+        image.src = shared ? `/share/${slug}/v/${list.dataset.version}/images/${item.imageId}`
+          : previewPath(slug, Number(list.dataset.version), item.imageId);
       }
       const label = document.createElement('label');
       label.textContent = 'Alt text';
@@ -74,6 +77,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
       error.setAttribute('role', 'alert');
       error.textContent = problem(item);
       row.dataset.slot = String(item.slot);
+      label.hidden = remove.hidden = shared;
       row.append(image, label, remove, error);
       if (item.fileId && problem(item) === errors.missing) {
         const replace = document.createElement('input');
@@ -162,7 +166,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
     return slot;
   }
   function insert(files: File[], text = '') {
-    if (!files.length || note.readOnly) return;
+    if (!files.length || note.readOnly || shared) return;
     const used = new Set([...items, ...detached, ...references(), ...markers(text)].map((m) => m.slot));
     for (const file of files) {
       const item = newItem(file, nextSlot(used));

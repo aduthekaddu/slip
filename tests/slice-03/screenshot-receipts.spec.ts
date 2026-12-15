@@ -21,7 +21,10 @@ test('retry a lost commit before restaging and preserve later changes', async ({
   for (const version of [1, 2]) {
     await openComposer(page, path);
     if (version === 1) await attach(page);
-    else await alt(page).fill(secret());
+    else {
+      await page.getByRole('checkbox', { name: 'Autosave' }).uncheck();
+      await alt(page).fill(secret());
+    }
     const held = Promise.withResolvers<void>();
     const received = Promise.withResolvers<Record<string, any>>();
     await page.route(
@@ -84,6 +87,7 @@ for (const restore of ['while publishing', 'after reload', 'then remove'] as con
     const { url, slug } = await publishImage(page);
     const edit = '/share/' + slug + '/edit';
     await openComposer(page, edit);
+    await page.getByRole('checkbox', { name: 'Autosave' }).uncheck();
     const note = noteBox(page);
     await note.selectText();
     await note.evaluate(

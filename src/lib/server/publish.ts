@@ -15,14 +15,14 @@ import { claimKey, slugCandidate, slugKey } from './crypto.ts';
 import { db } from './db.ts';
 import type { Writer } from './guest.ts';
 import { destination, issue, lockOwner, type Destination } from './links.ts';
-import { positiveInt, uuid } from './http.ts';
+import { appOrigin, positiveInt, uuid } from './http.ts';
 
 type Content = { source: string; format: Format };
 type Written = Content & { legacy: boolean; images?: Manifest };
 type Command = { requestId: string; hash: Buffer } & (
   | { kind: 'restore'; shareId: string; base: number; fromVersion: number }
   | (Written & { kind: 'create'; slug: string | null; visibility: Visibility })
-  | (Written & { kind: 'edit'; shareId: string; base: number })
+  | (Written & { kind: 'edit'; shareId: string; base: number; publicRevision?: number })
 );
 type ParsedPublish =
   | { ok: true; command: Command }
@@ -57,6 +57,7 @@ export function parsePublishRequest(body: unknown): ParsedPublish {
     format,
     fromVersion,
     images: input,
+    publicRevision,
   } = body as Record<string, unknown>;
   if (typeof requestId !== 'string' || !uuid.test(requestId)) return { ok: false, status: 400 };
   if (kind === 'restore') {
@@ -105,13 +106,18 @@ export function parsePublishRequest(body: unknown): ParsedPublish {
       images.map((i) => [i.slot, i.alt, i.position, i.imageId ?? null, i.fileId ?? null, i.digest ?? null]),
     );
   if (kind === 'edit') {
+    if (publicRevision !== undefined) {
+      if (typeof publicRevision !== 'number' || !Number.isSafeInteger(publicRevision) || publicRevision < 0)
+        return { ok: false, status: 400 };
+      suffix.push(['public', publicRevision]);
+    }
     if (typeof shareId !== 'string' || !uuid.test(shareId) || !positiveInt(base)) {
       return { ok: false, status: 400 };
     }
     if (problem) return { ok: false, status: 422, failure: { code: 'invalid', fields: { source: problem } } };
     return {
       ok: true,
-      command: { ...common, kind, shareId, base, hash: fingerprint(kind, shareId, base, source, ...suffix) },
+      command: { ...common, kind, shareId, base, publicRevision, hash: fingerprint(kind, shareId, base, source, ...suffix) },
     };
   }
   if (kind !== 'create' || typeof slug !== 'string' || !isVisibility(visibility))
@@ -126,6 +132,14 @@ export function parsePublishRequest(body: unknown): ParsedPublish {
   return { ok: true, command: { ...common, kind, slug: field.slug, visibility, hash } };
 }
 
+// Manual edits and restores always require ownership. A public editor also
+// binds its write to the policy it opened, including across off/on changes.
+function writeAccess(sql: TransactionSql, writer: string, command: Command) {
+  if (command.kind !== 'edit' || command.publicRevision === undefined) return sql`s.owner_id=${writer}`;
+  return sql`s.visibility='public' and slip.enabled(s) and s.policy_revision=${command.publicRevision}
+    and (s.owner_id=${writer} or s.public_editing)`;
+}
+
 async function replay(
   sql: TransactionSql,
   owner: string,
@@ -134,14 +148,16 @@ async function replay(
   const [prior] = await sql<(Share & Destination & { payload_hash: Buffer; deleted: boolean })[]>`
     select s.id,s.slug,s.visibility,s.deleted_at is not null as deleted,r.version,r.payload_hash,r.link_id,r.destination
     from slip.publish_receipts r join slip.shares s on s.id = r.share_id
-    where r.owner_id = ${owner} and s.owner_id = ${owner} and r.request_id = ${command.requestId}
+    where r.owner_id = ${owner} and r.request_id = ${command.requestId} and ${writeAccess(sql, owner, command)}
     for share of s
   `;
   if (!prior) return null;
   if (prior.deleted) return { code: 'not_found' };
   if (!prior.payload_hash.equals(command.hash)) return { code: 'request_reused' };
   const { id, slug, visibility, version } = prior;
-  const { url } = await destination(sql, owner, id, version, prior);
+  const url = command.kind === 'edit' && command.publicRevision !== undefined
+    ? appOrigin + '/share/' + slug
+    : (await destination(sql, owner, id, version, prior)).url;
   return { shareId: id, slug, visibility, version, url, replayed: true };
 }
 
@@ -186,13 +202,28 @@ export async function publish(writer: Writer, command: Command): Promise<Publish
     let share: Share;
     let content: Content;
     // Check ownership before reporting a quota failure for an existing share.
-    let current: Share | undefined;
+    let current: (Share & { author: boolean }) | undefined;
     if (command.kind !== 'create') {
-      [current] = await sql<Share[]>`
-        select id, slug, visibility, current_version as version from slip.shares
-        where id = ${command.shareId} and owner_id = ${owner} and deleted_at is null for update
+      [current] = await sql<(Share & { author: boolean })[]>`
+        select id, slug, visibility, current_version as version, owner_id=${owner} as author from slip.shares s
+        where id = ${command.shareId} and ${writeAccess(sql, owner, command)} and deleted_at is null for update
       `;
       if (!current) return { code: 'not_found' };
+      if (command.kind === 'edit' && command.publicRevision !== undefined) {
+        if (current.version !== command.base) return { code: 'conflict', current: current.version };
+        const [previous] = await sql<Content[]>`
+          select source,format from slip.versions where share_id=${current.id} and number=${current.version}`;
+        const refs = await sql`select slot,alt,image_id from slip.version_images
+          where share_id=${current.id} and version=${current.version} order by position`;
+        const sameImages = refs.length === (command.images?.length ?? 0) && refs.every((ref, i) => {
+          const item = command.images?.[i];
+          return item && ref.image_id === item.imageId && ref.slot === item.slot && ref.alt === item.alt;
+        });
+        if (!current.author && (!sameImages || command.format !== previous.format)) return { code: 'keep_images' };
+        if (sameImages && command.source === previous.source && command.format === previous.format)
+          return { shareId: current.id, slug: current.slug, visibility: 'public', version: current.version,
+            url: appOrigin + '/share/' + current.slug, replayed: false };
+      }
     }
     const window = writer.kind === 'guest' ? Math.max(600, windowSeconds) : windowSeconds;
     await sql`delete from slip.publish_events where owner_id=${owner} and
@@ -267,7 +298,9 @@ export async function publish(writer: Writer, command: Command): Promise<Publish
         select share_id,${version},slot,image_id,position,ending,alt from slip.version_images
         where share_id=${id} and version=${command.fromVersion}`;
     } else if (command.images?.length) await promote(sql, owner, command.requestId, command.images, id, version);
-    const { url, linkId } = await destination(sql, owner, id, version);
+    const { url, linkId } = current && !current.author
+      ? { url: appOrigin + '/share/' + slug, linkId: null }
+      : await destination(sql, owner, id, version);
     await sql`insert into slip.publish_receipts (owner_id,request_id,payload_hash,share_id,version,link_id,destination)
       values (${owner},${command.requestId},${command.hash},${id},${version},${linkId},${url ? visibility : 'disabled'})`;
     await sql`insert into slip.publish_events(owner_id) values(${owner})`;

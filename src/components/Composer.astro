@@ -1,10 +1,12 @@
 ---
-import type { OwnedNote } from '../lib/server/ownership.ts';
+import type { ShortNote } from '../lib/server/read.ts';
 import CopyButton from './CopyButton.astro';
 
-interface Props { edit?: OwnedNote; inTemplate?: boolean; resume?: string; }
+interface Props { edit?: ShortNote & { enabled: boolean }; inTemplate?: boolean; resume?: string; }
 const { edit, resume, inTemplate } = Astro.props;
 const quick = inTemplate || !!resume;
+const shared = edit && !edit.owner;
+const live = inTemplate || (edit?.enabled && edit.visibility === 'public');
 const back = edit && (edit.enabled && !(Astro.locals.guest && edit.visibility === 'link') ? '/share/' : '/my-shares/') + edit.slug;
 const signedIn = Astro.locals.viewer !== null;
 // HTML discards the first newline after <textarea>. Supply it ourselves
@@ -16,7 +18,8 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 ---
 
 <form method="post" id="ticket" data-mode="form" data-signed-in={String(signedIn)}
-      data-account={Astro.locals.viewer?.id ?? Astro.locals.guest} data-share={edit?.id} data-base={edit?.version} novalidate>
+      data-account={Astro.locals.viewer?.id ?? Astro.locals.guest} data-share={edit?.id} data-base={edit?.version}
+      data-revision={edit?.revision} data-shared={shared ? 'true' : undefined} novalidate>
   <div class="tools">
     <CopyButton id="copy-text" />
   </div>
@@ -46,20 +49,30 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 
   {edit && (
     <div id="editing" class="editing">
-      <p>Editing <a href={back}>/share/{edit.slug}</a> · Version {edit.version}{!edit.enabled && ' · Reader access off'}</p>
-      <a class="quiet" href={back}>Cancel</a>
+      <p>Editing /share/{edit.slug} · <a id="live-version" href={edit.enabled && edit.visibility === 'public' ? back + '/v/' + edit.version : back}>Version {edit.version}</a>{!edit.enabled && ' · Reader access off'}</p>
+      {live && !shared ? <>
+        <a href={back + '?read'}>Read</a>
+        <a class="quiet" href={'/my-shares/' + edit.slug}>Manage</a>
+      </> :
+        <a class="quiet" href={back}>{shared ? 'Read' : 'Cancel'}</a>}
     </div>
   )}
 
+  {(quick || live) && (
+    <div class="live-settings" hidden={!live}>
+      <label><input type="checkbox" id="autosave" checked={live} /> Autosave</label>
+      <p id="live-warning">Anything you enter here is saved to this public link.</p>
+    </div>
+  )}
   <div class="writing">
     <label class="vh" for="note">Your note</label>
     <textarea class="note" id="note" name="note" rows="5" autocomplete="off" placeholder="Write a note…"
-      aria-describedby="note-error published-hint" readonly={!!edit}>{initialText}</textarea>
+      aria-describedby={quick || live ? "live-warning note-error published-hint" : "note-error published-hint"} readonly={!!edit}>{initialText}</textarea>
   </div>
 
   <div id="attachments" data-images={edit?JSON.stringify(edit.images.map(({slot,alt,imageId})=>({slot,alt,imageId}))):'[]'}></div>
   <div class="controls">
-    <div class="settings">
+    <div class="settings" hidden={shared}>
       <button type="button" id="settings-toggle" aria-expanded="false" aria-controls="link-settings"
         title="Choose access and a short URL" disabled>
         Link settings <span aria-hidden="true">·</span>
@@ -108,7 +121,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
     <p id="count" hidden></p>
     <div id="publish-cell">
       <button type="submit" class="primary" id="publish" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>
-        Publish<kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>
+        <span id="submit-label">{shared ? "Save now" : "Publish"}</span><kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>
       </button>
     </div>
     <div id="signin-panel" class="panel" hidden>
@@ -142,7 +155,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       </div>
     </div>
     <p class="error" id="alert" role="alert"></p>
-    {edit && <a id="review" href={back} target="_blank" rel="noopener" hidden>Review latest version</a>}
+    <a id="review" href={back} target="_blank" rel="noopener" hidden>Review latest version</a>
     <p class="vh" id="announce" aria-live="polite"></p>
   </div>
 </form>

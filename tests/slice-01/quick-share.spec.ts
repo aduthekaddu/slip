@@ -4,13 +4,14 @@ import { expectation, observe, recordSensitive } from '../support/report.ts';
 
 for (const slug of ['1000', 'kaddu']) {
   test('quick share at /share/' + slug, async ({ page, browser, baseURL }) => {
-    expectation('Opening a short address starts a new draft. Only Publish creates the public note at that address.');
+    expectation('Opening a short address starts a new draft. With autosave off, Publish creates the public note.');
     recordSensitive('note', 'Meet at the park.');
     const path = '/share/' + slug;
     expect((await page.goto(path))?.status()).toBe(404);
     await expect(noteBox(page)).toBeVisible({ timeout: 2000 });
     await expect(page.locator('#settings-toggle')).toBeEnabled();
     await expect(publishButton(page)).toBeEnabled();
+    await page.getByRole('checkbox', { name: 'Autosave' }).uncheck();
     await openLinkSettings(page);
     await expect(slugBox(page)).toHaveValue(slug);
     await expect(accessRadio(page, 'public')).toBeChecked();

@@ -229,6 +229,21 @@ textarea::placeholder, input::placeholder { color: var(--faint); opacity: 1; }
 .guest-help { grid-column: 1 / -1; color: var(--muted); font-size: 0.9rem; }
 .editing p { min-width: 0; overflow-wrap: anywhere; }
 .editing p a { color: var(--ink); }
+.live-settings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--tint);
+  font-size: 0.9rem;
+}
+.live-settings label { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; font-weight: 600; cursor: pointer; }
+.live-settings input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
+.live-settings p { padding-block: 0.35rem; }
+[data-mode='published'] .live-settings { display: none; }
 
 .controls {
   display: grid;
