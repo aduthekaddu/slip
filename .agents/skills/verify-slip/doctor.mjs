@@ -29,7 +29,7 @@ assert.deepEqual(
 const counts = {
   guest: 4,
   'quick-share': 6,
-  'public-autosave': 10,
+  'public-autosave': 11,
   'shared-edit': 3,
   layout: 2,
   ingress: 2,

@@ -123,6 +123,12 @@ test('lost reply and later typing survive refresh', async ({ page }) => {
   await expect(page.locator('#alert')).toContainText('connection');
   await page.reload();
   await expect(noteBox(page)).toHaveValue(later);
+  const autosave = page.getByRole('checkbox', { name: 'Autosave' });
+  await autosave.uncheck();
+  await autosave.check();
+  await page.waitForTimeout(1600);
+  await expect(page.locator('#status')).toContainText('Not confirmed');
+  expect(await (await page.request.get(path + '/raw')).text()).toBe(second);
   await noteBox(page).press('Control+Enter');
   await expect.poll(async () => (await page.request.get(path + '/raw')).text()).toBe(later);
   await expect(noteBox(page)).toBeFocused();
@@ -190,13 +196,40 @@ test('two automatic claims leave the losing draft available without retrying', a
 });
 
 // Guest writes share one quota across the suite. Each browser here writes to just one fixture.
-async function clearRefreshWrites(slug: string) {
+async function clearGuestWrites(slug: string) {
   await withDatabase(sql => sql`
     delete from slip.publish_events where owner_id in (
       select r.owner_id from slip.publish_receipts r
       join slip.shares s on s.id = r.share_id where s.slug = ${slug}
     )`);
 }
+
+test('turning Autosave back on publishes the local edit without more typing', async ({ page }) => {
+  expectation('Autosave waits while off, then saves the local text once. Changing format keeps the next edit scheduled.');
+  const slug = 'resume-autosave';
+  const path = '/share/' + slug;
+  const local = secret(), next = secret();
+  try {
+    await openComposer(page, path);
+    const autosave = page.getByRole('checkbox', { name: 'Autosave' });
+    await autosave.uncheck();
+    await noteBox(page).fill(local);
+    await page.waitForTimeout(1600);
+    expect((await page.request.get(path)).status()).toBe(404);
+    await autosave.check();
+    await expect(page.locator('#status')).toContainText('Live');
+    expect(await (await page.request.get(path + '/raw')).text()).toBe(local);
+    await openLinkSettings(page);
+    await noteBox(page).fill(next);
+    await page.getByRole('checkbox', { name: 'Render as Markdown' }).check();
+    await expect(page.locator('#status')).toContainText('Live');
+    expect(await (await page.request.get(path + '/v/2/raw')).text()).toBe(next);
+    expect((await page.request.get(path + '/v/3')).status()).toBe(404);
+    observe('The address stayed free while off. Turning Autosave on created version 1. The formatted edit became version 2.');
+  } finally {
+    await clearGuestWrites(slug);
+  }
+});
 
 for (const scenario of ['first', 'edit', 'visitor']) {
   test(`refresh before autosave resumes a public ${scenario} paste`, async ({ page, browser }) => {
@@ -245,7 +278,7 @@ for (const scenario of ['first', 'edit', 'visitor']) {
       observe('A separate browser read the recovered paste after refresh. No extra version appeared.');
     } finally {
       await reader.close();
-      await clearRefreshWrites(slug);
+      await clearGuestWrites(slug);
     }
   });
 }
@@ -275,12 +308,15 @@ test('refresh keeps a stale public draft for review without retrying', async ({ 
     await page.reload();
     await expect(page.locator('#alert')).toContainText('Version 2');
     await expect(noteBox(page)).toHaveValue(local);
+    const autosave = page.getByRole('checkbox', { name: 'Autosave' });
+    await autosave.uncheck();
+    await autosave.check();
     await page.clock.fastForward(1600);
     expect(await (await visitor.request.get(path + '/raw')).text()).toBe(newer);
     expect(attempts).toBe(0);
     observe('Version 2 stayed public. The older draft remained visible with a conflict and sent no request.');
   } finally {
     await visitor.close();
-    await clearRefreshWrites(slug);
+    await clearGuestWrites(slug);
   }
 });
