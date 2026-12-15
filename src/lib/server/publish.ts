@@ -186,6 +186,13 @@ async function claim(
 export async function publish(writer: Writer, command: Command): Promise<PublishSuccess | PublishFailure> {
   const owner = writer.id;
   return db().begin(async (sql): Promise<PublishSuccess | PublishFailure> => {
+    async function recordReceipt(share: Share, url: string | null, linkId: string | null): Promise<PublishSuccess> {
+      const { id, slug, visibility, version } = share;
+      await sql`insert into slip.publish_receipts (owner_id,request_id,payload_hash,share_id,version,link_id,destination)
+        values (${owner},${command.requestId},${command.hash},${id},${version},${linkId},${url ? visibility : 'disabled'})`;
+      return { shareId: id, slug, visibility, version, url, replayed: false };
+    }
+
     await lockOwner(sql, owner);
     const prior = await replay(sql, owner, command);
     if (prior) return prior;
@@ -221,8 +228,7 @@ export async function publish(writer: Writer, command: Command): Promise<Publish
         });
         if (!current.author && (!sameImages || command.format !== previous.format)) return { code: 'keep_images' };
         if (sameImages && command.source === previous.source && command.format === previous.format)
-          return { shareId: current.id, slug: current.slug, visibility: 'public', version: current.version,
-            url: appOrigin + '/share/' + current.slug, replayed: false };
+          return recordReceipt(current, appOrigin + '/share/' + current.slug, null);
       }
     }
     const window = writer.kind === 'guest' ? Math.max(600, windowSeconds) : windowSeconds;
@@ -290,7 +296,7 @@ export async function publish(writer: Writer, command: Command): Promise<Publish
       await sql`update slip.shares set current_version = ${share.version} where id = ${share.id}`;
     }
 
-    const { id, slug, visibility, version } = share;
+    const { id, slug, version } = share;
     await sql`insert into slip.versions (share_id, number, source, format, published_at)
       values (${id}, ${version}, ${content.source}, ${content.format}, clock_timestamp())`;
     if (command.kind === 'restore') {
@@ -301,9 +307,7 @@ export async function publish(writer: Writer, command: Command): Promise<Publish
     const { url, linkId } = current && !current.author
       ? { url: appOrigin + '/share/' + slug, linkId: null }
       : await destination(sql, owner, id, version);
-    await sql`insert into slip.publish_receipts (owner_id,request_id,payload_hash,share_id,version,link_id,destination)
-      values (${owner},${command.requestId},${command.hash},${id},${version},${linkId},${url ? visibility : 'disabled'})`;
     await sql`insert into slip.publish_events(owner_id) values(${owner})`;
-    return { shareId: id, slug, visibility, version, url, replayed: false };
+    return recordReceipt(share, url, linkId);
   });
 }

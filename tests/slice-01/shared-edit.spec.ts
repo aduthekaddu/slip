@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { noteBox, openComposer, enterSlug, publishAndWait } from '../support/composer.ts';
-import { versionCount } from '../support/db.ts';
+import { versionCount, withDatabase } from '../support/db.ts';
 import { expectation, observe } from '../support/report.ts';
 import { signIn } from '../support/session.ts';
-import { change, secret, track } from '../support/shares.ts';
+import { change, post, secret, track } from '../support/shares.ts';
 
 test('a visitor can change text only while editing is enabled', async ({ browser, context }) => {
   expectation('Public is read-only by default. Opting in permits text edits, preserves pins and blocks stale and revoked writes.');
@@ -109,6 +109,54 @@ test('private notes stay manual before and after a public session', async ({ con
     expect((await visitor.request.get(path)).status()).toBe(404);
     expect(await versionCount(body.shareId)).toBe(2);
     observe('Private stayed manual. Both open public editors stopped when the note became private.');
+  } finally {
+    await visitor.close();
+    await editor.close();
+  }
+});
+
+test('an unchanged save survives a lost reply and a later visitor edit', async ({ page, browser }) => {
+  expectation('Retry returns the original version without charging a write. Changed content and revoked access cannot replay it.');
+  const slug = 'unchanged-retry';
+  const path = '/share/' + slug;
+  const first = secret(), next = secret();
+  await openComposer(page);
+  await enterSlug(page, slug);
+  await noteBox(page).fill(first);
+  const { body } = await publishAndWait(page);
+  if (!('url' in body && body.url)) throw Error('No public link');
+  track(body.url);
+  await page.goto('/my-shares/' + slug);
+  await change(page, 'Allow anyone with this public link to edit');
+  const editor = await page.context().newPage();
+  const visitor = await browser.newPage();
+  try {
+    await openComposer(editor, path);
+    await editor.getByRole('checkbox', { name: 'Autosave' }).uncheck();
+    const request = editor.waitForRequest('**/api/publish');
+    await editor.route('**/api/publish', async route => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      expect(await response.json()).toMatchObject({ version: 1, replayed: false });
+      await route.abort();
+    }, { times: 1 });
+    await noteBox(editor).press('Control+Enter');
+    await expect(editor.locator('#alert')).toContainText('confirm publication');
+    const data = (await request).postDataJSON();
+
+    await visitor.goto(path);
+    await visitor.getByRole('link', { name: 'Edit', exact: true }).click();
+    await noteBox(visitor).fill(next);
+    await expect(visitor.locator('#status')).toContainText('Live');
+    expect(await (await visitor.request.get(path + '/raw')).text()).toBe(next);
+    expect(await post(editor, data)).toMatchObject({ version: 1, replayed: true, url: body.url });
+    expect((await post(editor, { ...data, source: next }, 'publish', 409)).code).toBe('request_reused');
+    await change(page, 'Stop shared editing');
+    await post(editor, data, 'publish', 404);
+    expect(await versionCount(body.shareId)).toBe(2);
+    const events = await withDatabase(sql => sql`select 1 from slip.publish_events where owner_id=${data.expectedAccount}`);
+    expect(events).toHaveLength(1);
+    observe('The visitor published version 2. Retry returned version 1, reuse returned 409 and revocation returned 404. Only creation charged the author.');
   } finally {
     await visitor.close();
     await editor.close();
