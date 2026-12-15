@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { copyTextButton, holdDraftStore, releaseDraftStore, noteBox, openComposer, waitForSaved, publishButton } from '../support/composer.ts';
+import { copyTextButton, holdDraftStore, releaseDraftStore, noteBox, openComposer, openSignIn, waitForSaved, publishButton } from '../support/composer.ts';
 import { expectation, observe } from '../support/report.ts';
 import { alt, pick, publishImage } from '../support/screens.ts';
 import { authenticate, secret } from '../support/shares.ts';
@@ -30,7 +30,7 @@ test('paste at selection, recover files and edit alt across reload and sign-in',
   expect((await alt(tab).inputValue()) === label).toBe(true);
   await tab.close();
   await openComposer(page);
-  await publishButton(page).click();
+  await openSignIn(page);
   await authenticate(page, uniqueEmail('draft'));
   await expect(alt(page)).toBeVisible();
   expect((await box.inputValue()) === expected).toBe(true);
@@ -130,7 +130,7 @@ for (const stored of [false, true]) {
     await openComposer(editor);
     expect((await box.inputValue()) === source).toBe(true);
     await expect(alt(editor)).toHaveCount(widths.length);
-    await publishButton(editor).click();
+    await openSignIn(editor);
     await authenticate(editor, uniqueEmail('startup'));
     const share = await publishImage(editor);
     await editor.goto(share.url);

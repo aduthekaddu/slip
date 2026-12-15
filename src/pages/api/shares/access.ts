@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { requestWriter } from '../../../lib/server/guest.ts';
 import { isVisibility, type Visibility } from '../../../lib/rules.ts';
 import { db } from '../../../lib/server/db.ts';
 import { json, readJson, refuseJsonRequest, positiveInt, uuid } from '../../../lib/server/http.ts';
@@ -35,8 +36,9 @@ type State = {
 export const POST: APIRoute = async ({ request, locals }) => {
   const refused = refuseJsonRequest(request);
   if (refused) return refused;
-  if (!locals.viewer) return json({ code: 'unauthenticated' }, 401);
-  const owner = locals.viewer.id;
+  const writer = await requestWriter(locals, request, 'manage');
+  if (writer instanceof Response) return writer;
+  const owner = writer.id;
   const body = (await readJson(request)) as Record<string, unknown> | null;
   const invalid = () => json({ code: 'bad_request' }, 400);
   if (!body || typeof body !== 'object') return invalid();
@@ -62,7 +64,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
   const email = addressOf(body.email);
   const inviting = action === 'invite' || action === 'remove-invite';
-  if (inviting && (!email || email === locals.viewer.email))
+  if (writer.kind === 'guest' && (inviting || visibility === 'private')) return json({ code: 'unauthenticated' }, 401);
+  if (inviting && (!email || email === locals.viewer?.email))
     return json({ code: 'invalid', fields: { email: 'invalid' } }, 422);
   let encoded: string | null = null;
   if (action === 'set-password') {

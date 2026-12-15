@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { noteBox, openComposer, publishButton } from '../support/composer.ts';
+import { noteBox, openComposer, openSignIn, publishButton } from '../support/composer.ts';
 import { isTransparent, style } from '../support/colors.ts';
 import { uniqueEmail } from '../support/inbox.ts';
 import { expectation, observe } from '../support/report.ts';
@@ -20,7 +20,7 @@ test('buttons look like buttons and the account menu closes with Escape', async 
     expect(isTransparent(fill), 'Publish has a filled background').toBe(false);
 
     await noteBox(page).fill('Checking the buttons.');
-    await publishButton(page).click();
+    await openSignIn(page);
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(uniqueEmail('controls'));
     await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();
     const change = page.getByRole('button', { name: 'Use a different email', exact: true });

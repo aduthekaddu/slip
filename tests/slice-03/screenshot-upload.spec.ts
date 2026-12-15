@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openComposer, publishButton } from '../support/composer.ts';
+import { openComposer, openSignIn, publishButton } from '../support/composer.ts';
 import { expectation, observe } from '../support/report.ts';
 import { attach, publishImage, alt } from '../support/screens.ts';
 import { authenticate } from '../support/shares.ts';
@@ -10,7 +10,7 @@ for (const lost of [false, true])
     expectation('File-only publish survives interrupted upload or lost reply. One object and one version.');
     await openComposer(page);
     const { label, bytes } = await attach(page, 'teal', '');
-    await publishButton(page).click();
+    await openSignIn(page);
     await authenticate(page, uniqueEmail('upload'));
     await page.route(
       '**/api/shares/uploads',

@@ -13,7 +13,7 @@ function serve(preview: boolean): APIRoute {
     const id = params.imageId;
     if (!id || !uuid.test(id) || !params.number) return missing();
     const note = preview
-      ? await ownedNote(locals.viewer?.id, params.slug ?? '', params.number)
+      ? await ownedNote(locals.viewer?.id ?? locals.guest, params.slug ?? '', params.number)
       : await readVersion(address(params), params.number, locals.viewer, cookies);
     if (!note || note === 'locked' || !note.images.some((image) => image.imageId === id)) return missing();
     const [file] =

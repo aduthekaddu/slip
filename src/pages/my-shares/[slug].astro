@@ -6,7 +6,7 @@ import Reader from '../../components/Reader.astro';
 import Missing from '../../components/Missing.astro';
 import { accessLabel, history, ownedNote } from '../../lib/server/ownership.ts';
 
-const owner = Astro.locals.viewer?.id;
+const owner = Astro.locals.viewer?.id ?? Astro.locals.guest;
 const note = await ownedNote(owner, Astro.params.slug ?? '', Astro.url.searchParams.get('version'));
 const versions = owner && note ? await history(owner,note) : [];
 if (!note) Astro.response.status = 404;

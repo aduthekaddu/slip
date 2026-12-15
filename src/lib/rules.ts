@@ -118,4 +118,4 @@ export type PublishFailure =
   | { code: 'conflict'; current: number }
   | { code: 'request_reused' }
   | { code: 'upload_required'; slots: number[] }
-  | { code: 'rate_limited' };
+  | { code: 'rate_limited'; unconfirmed?: boolean };

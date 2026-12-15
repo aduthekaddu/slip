@@ -27,8 +27,19 @@ async function cleanup() {
     )
       count++;
     await cleanObjects(sql);
-    const events = await sql`delete from slip.publish_events where created_at <=
-      statement_timestamp() - make_interval(secs=>${seconds})`;
+    const events = await sql`delete from slip.publish_events e using slip.writers w
+      where w.id=e.owner_id and e.created_at <= statement_timestamp() -
+        make_interval(secs=>case when w.account_id is null then greatest(600,${seconds}::int) else ${seconds}::int end)`;
+    await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext('slip.guest_requests'), 0)`;
+      await tx`delete from slip.guest_requests where tried_at <= statement_timestamp() - interval '10 minutes'`;
+      await tx`delete from slip.writers w where account_id is null
+        and not exists(select from slip.guest_requests where owner_id=w.id)
+        and not exists(select from slip.shares where owner_id=w.id)
+        and not exists(select from slip.publish_events where owner_id=w.id)
+        and not exists(select from slip.upload_attempts where owner_id=w.id)
+        and not exists(select from slip.staged_uploads where owner_id=w.id)`;
+    });
     console.log('Removed %d shares and %d expired publish events', count, events.count);
   } finally {
     await sql.end();

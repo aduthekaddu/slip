@@ -5,7 +5,7 @@ import Page from '../../../layouts/Page.astro';
 import { ownedNote } from '../../../lib/server/ownership.ts';
 import { markShareResponse } from '../../../lib/server/share-response.ts';
 
-const note = await ownedNote(Astro.locals.viewer?.id, Astro.params.slug ?? '');
+const note = await ownedNote(Astro.locals.viewer?.id ?? Astro.locals.guest, Astro.params.slug ?? '');
 markShareResponse(Astro.response.headers);
 if (!note) Astro.response.status = 404;
 ---

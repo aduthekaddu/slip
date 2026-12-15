@@ -2,6 +2,22 @@
 
 *Paste it. Pass it on.*
 
+## Quick sharing
+
+Open `/share/1000` or `/share/kaddu` and write a note. A readable share opens in the reader. Otherwise the browser offers a separate new draft at that address. Only **Publish** checks and claims the address. A collision keeps the draft. New notes start **Public**. Choose **Link-only** to send a separate random link or **Private** to sign in and invite people.
+
+Guests can add screenshots and use **My shares** in the same browser. A guest cookie lasts 90 days from first use. Clearing it or letting it expire removes management access. Published links keep working. Signing in shows a separate account library. Sign out to return to the browser library.
+
+Apply `20261215010000_guest_writers.sql` after earlier migrations with traffic stopped. It keeps existing account IDs, links and receipts and adds browser writers outside Auth. Keep `SLIP_SECRET` stable. Preserve request lengths at the proxy. Guest publish bodies allow 1 MiB and management requests allow 16 KiB. The screenshot limit below also applies to guests.
+
+| Limit per ten minutes | Per guest | Across guests |
+| --- | ---: | ---: |
+| Publish, upload and management requests | 40 | 240 |
+| Successful writes | 5 | 30 |
+| Upload attempts | 8 | 24 |
+
+Stricter configured write and upload limits still apply. Retries count toward traffic, and completed receipts cost no extra write. The cleanup job prunes old guest requests and unused browser records.
+
 ## Run locally
 
 Use Node.js 24 or later and start Docker before starting Supabase.
@@ -35,7 +51,7 @@ Publishing allows 60 successful writes per account in a rolling 10-minute window
 
 ### Share a screenshot
 
-Paste a PNG, JPEG or WebP at the cursor or open **Link settings → Add screenshot**. Enter alt text beside the preview. The numbered reference is part of the exact source. Each version can include eight files of up to 5 MiB and 20 million pixels each. The draft and files stay in this browser until publication is confirmed. After an interruption use **Publish** again in the same browser and account.
+Paste a PNG, JPEG or WebP at the cursor or open **Link settings → Add screenshot**. Enter alt text beside the preview. The numbered reference is part of the exact source. Each version can include eight files of up to 5 MiB and 20 million pixels each. The draft and files stay in this browser until publication is confirmed. After an interruption use **Publish** again in the same browser with the same guest cookie or account.
 
 Choose **Private** to start with just the owner. Use **Manage access in My shares** to invite a verified email address, then send the short URL yourself. Ask the recipient to follow the sign-in email in the browser that requested it. Removing an address stops subsequent reads. Changing visibility clears the invitation list.
 

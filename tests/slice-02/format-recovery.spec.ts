@@ -6,6 +6,7 @@ import {
   noteBox,
   openComposer,
   openLinkSettings,
+  openSignIn,
   publishAndWait,
   publishButton,
   releaseDraftStore,
@@ -32,7 +33,7 @@ test('format survives interrupted save, sign-in, edits and cross-tab adoption', 
   await releaseDraftStore(second);
   await openComposer(second);
   await expect(second.locator('#settings-toggle')).toContainText('Markdown');
-  await publishButton(second).click();
+  await openSignIn(second);
   await authenticate(second, uniqueEmail('format'));
   await expect(second.locator('#settings-toggle')).toContainText('Markdown');
   const { body } = await publishAndWait(second);

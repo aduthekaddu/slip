@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { chooseAccess, enterSlug, noteBox, openComposer, publishAndWait, publishButton } from '../support/composer.ts';
+import { chooseAccess, enterSlug, noteBox, openComposer, openSignIn, publishAndWait } from '../support/composer.ts';
 import { signInLink, uniqueEmail } from '../support/inbox.ts';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
 import { withDatabase } from '../support/db.ts';
@@ -21,7 +21,7 @@ test('pin the first version and read both sources byte for byte', async ({ brows
         const code = new URL(r.url()).searchParams.get('code');
         if (code) recordSensitive('sign-in link', code);
       });
-      await publishButton(page).click();
+      await openSignIn(page);
       await page.getByLabel('Email', { exact: true }).fill(email);
       await page.getByRole('button', { name: 'Send sign-in link' }).click();
       await expect(page.locator('#sent')).toBeVisible();

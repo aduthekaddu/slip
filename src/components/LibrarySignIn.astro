@@ -15,14 +15,16 @@ const failed = Astro.url.searchParams.has('signin');
 <script>
   import { sendSignInLink } from '../scripts/sign-in.ts';
   import { element } from '../scripts/dom.ts';
-  const form = element('library-signin', HTMLFormElement);
-  const email = element('email', HTMLInputElement);
-  const submit = form.querySelector('button')!;
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    submit.disabled = true;
-    const result = await sendSignInLink(email.value.trim(), location.pathname);
-    element('sign-status', HTMLElement).textContent = result.ok ? 'Check your inbox. Open the link here.' : result.message;
-    submit.disabled = false;
-  });
+  const form = document.querySelector<HTMLFormElement>('#library-signin');
+  if (form) {
+    const email = element('email', HTMLInputElement);
+    const submit = form.querySelector('button')!;
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      submit.disabled = true;
+      const result = await sendSignInLink(email.value.trim(), location.pathname);
+      element('sign-status', HTMLElement).textContent = result.ok ? 'Check your inbox. Open the link here.' : result.message;
+      submit.disabled = false;
+    });
+  }
 </script>

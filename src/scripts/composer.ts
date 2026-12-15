@@ -17,7 +17,7 @@ import { backupKey, clearBackup, fingerprint, parseBackup, readBackup, tabId, wr
 import type { Backup } from './backup.ts';
 import { copyText } from './clipboard.ts';
 import { element } from './dom.ts';
-import { loadNewDraft, loadEditDraft, newDraft, saveDraft, settlePublish, type Draft } from './drafts.ts';
+import { loadNewDraft, loadDraft, newDraft, saveDraft, settlePublish, type Draft } from './drafts.ts';
 import { isSubmitShortcut } from './keys.ts';
 import { looksLikeEmail, sendSignInLink } from './sign-in.ts';
 
@@ -67,7 +67,10 @@ const slugMessages = {
   slug_taken: 'This short URL is taken. Choose another.',
 };
 
-let draft = newDraft('', '', 'link');
+const quickSlug = shareId ? '' : slug.value;
+const draftAddress = document.getElementById('draft-address');
+let draft = newDraft('', quickSlug, visibility());
+if (quickSlug) draft.key = `new:${quickSlug}`;
 const photos = screenshots(note, () => {
   updateCount();
   lastInput = Date.now();
@@ -105,8 +108,8 @@ function markSettings(): void {
 }
 
 settingsToggle.addEventListener('click', () => showSettings(settings.hidden));
-settings.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || event.isComposing) return;
+form.addEventListener('keydown', (event) => {
+  if (settings.hidden || event.key !== 'Escape' || event.isComposing) return;
   event.preventDefault();
   showSettings(false);
   settingsToggle.focus();
@@ -233,6 +236,9 @@ function setSlugError(problem: SlugProblem | 'slug_taken' | null, reveal = true)
   slugTimer = undefined;
   if (problem && reveal) showSettings(true);
   const field = readSlugField(slug.value);
+  if (draftAddress) {
+    draftAddress.textContent = field.ok && field.slug && !problem ? '· /share/' + field.slug + ' if available' : '';
+  }
   const fix = problem && problem !== 'slug_taken' ? suggestSlug(slug.value) : '';
   slugHint.textContent = problem
     ? slugMessages[problem]
@@ -315,6 +321,12 @@ function askToSignIn(): void {
   email.focus();
 }
 
+document.getElementById('account-signin')?.addEventListener('click', askToSignIn);
+element('cancel-signin', HTMLButtonElement).addEventListener('click', () => {
+  showStep('publish');
+  note.focus();
+});
+
 signinForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (sendButton.disabled) return;
@@ -330,7 +342,7 @@ signinForm.addEventListener('submit', async (event) => {
   sendButton.disabled = true;
   try {
     await save();
-    const result = await sendSignInLink(address, location.pathname);
+    const result = await sendSignInLink(address, quickSlug ? '/share/' + quickSlug : location.pathname);
     if (!result.ok) {
       alertBox.textContent = result.message;
       return;
@@ -391,7 +403,11 @@ async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pen
     share.visibility === 'private' ? 'Private' : share.visibility === 'link' ? 'Link-only' : 'Public';
   if (changed) {
     const resume = element(shareId ? 'edit-link' : 'new-note', HTMLAnchorElement);
+    if (quickSlug) resume.href = '/?draft=' + quickSlug;
     resume.textContent = 'Continue draft';
+  }
+  if (quickSlug && !changed && share.visibility === 'public' && share.url) {
+    history.replaceState(history.state, '', '/share/' + share.slug);
   }
   form.dataset.mode = 'published';
   window.clearTimeout(adoptTimer);
@@ -456,7 +472,7 @@ async function publish(): Promise<void> {
       alertBox.textContent = 'Check the highlighted screenshot before publishing.';
       return;
     }
-    if (form.dataset.signedIn !== 'true') {
+    if (form.dataset.signedIn !== 'true' && visibility() === 'private' && !draft.pending) {
       await save();
       askToSignIn();
       return;
@@ -469,11 +485,28 @@ async function publish(): Promise<void> {
       !window.confirm('Is this the original account used for this publish? Only retry from that account.')
     )
       return;
+    // A successful claim can turn this address into a reader before the reply
+    // arrives. Reload the local draft on retry, even if another writer won.
+    if (quickSlug) history.replaceState(history.state, '', '/?draft=' + quickSlug);
+    const snapshot = draft.pending?.payload ?? payload();
+    let account = form.dataset.account;
+    if (!draft.pending && form.dataset.signedIn !== 'true' && !account) {
+      account = await navigator.locks.request('slip:guest', async () => {
+        const response = await fetch('/api/guest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        if (!response.ok) throw Error('Guest session unavailable');
+        return (await response.json()).id as string;
+      });
+      form.dataset.account = account;
+    }
     let pending: NonNullable<Draft['pending']> = draft.pending ?? {
       phase: 'uploading',
       requestId: crypto.randomUUID(),
-      payload: payload(),
-      expectedAccount: form.dataset.account,
+      payload: snapshot,
+      expectedAccount: account,
     };
     draft = { ...draft, pending };
     await save();
@@ -520,6 +553,7 @@ async function publish(): Promise<void> {
       if (
         body.code !== 'unauthenticated' &&
         body.code !== 'account_changed' &&
+        !(body.code === 'rate_limited' && body.unconfirmed) &&
         response.status >= 400 &&
         response.status < 500
       ) {
@@ -564,6 +598,7 @@ slug.addEventListener('input', () => {
 for (const radio of [...radios, markdown])
   radio.addEventListener('change', () => {
     setVisibility(visibility());
+    if (visibility() !== 'private' && !signinPanel.hidden) showStep('publish');
     lastInput = Date.now();
     void save().catch(() => {});
   });
@@ -710,7 +745,7 @@ if (document.activeElement === document.body && matchMedia('(pointer: fine)').ma
 }
 
 try {
-  const stored = shareId ? await loadEditDraft(shareId) : await loadNewDraft();
+  const stored = draft.key === 'new' ? await loadNewDraft() : await loadDraft(draft.key);
   // A copy left in localStorage is newer than IndexedDB: its tab closed before the save landed.
   const backup = readBackup(draft.key)?.draft ?? null;
   const latest = backup ?? stored;

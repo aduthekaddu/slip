@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { chooseAccess } from '../support/composer.ts';
 import { expectation, observe } from '../support/report.ts';
 import { attach, publishImage } from '../support/screens.ts';
 import { signIn } from '../support/session.ts';
@@ -12,6 +13,7 @@ test('publish a screenshot and unlock the standalone reader over HTTPS', async (
   );
   const { page } = await signIn(context, 'standalone');
   const { source, bytes } = await attach(page, 'teal', secret('Release note ' + randomUUID()));
+  await chooseAccess(page, 'link');
   const uploaded = page.waitForResponse((r) => r.url().endsWith('/api/shares/uploads'));
   const { slug, url } = await publishImage(page);
   const response = await uploaded;

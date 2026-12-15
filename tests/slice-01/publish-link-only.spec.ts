@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { openLinkSettings } from '../support/composer.ts';
+import { openLinkSettings, openSignIn } from '../support/composer.ts';
 import { withDatabase } from '../support/db.ts';
 import { signInLink, uniqueEmail } from '../support/inbox.ts';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
@@ -61,15 +61,15 @@ test('publish-link-only', async ({ page, browser, baseURL }) => {
 
   await openLinkSettings(page);
   const access = page.getByRole('group', { name: 'Who can open it', exact: true });
-  await expect(access.getByRole('radio', { name: 'Link-only', exact: true }), 'Link-only is the default').toBeChecked();
-  observe('Link-only checked by default: true');
+  await expect(access.getByRole('radio', { name: 'Link-only', exact: true }), 'The starter draft keeps Link-only').toBeChecked();
+  observe('The imported draft kept Link-only through reload.');
   const accessBox = await access.boundingBox();
   const publishBox = await publish.boundingBox();
   const accessAbove = accessBox !== null && publishBox !== null && accessBox.y < publishBox.y;
   observe(`Who can open it sits above Publish: ${accessAbove}`);
   expect(accessAbove, 'Who can open it sits above Publish').toBe(true);
 
-  await publish.click();
+  await openSignIn(page);
   const email = uniqueEmail('publish-link-only');
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();

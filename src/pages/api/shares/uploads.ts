@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { requestWriter } from '../../../lib/server/guest.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { db } from '../../../lib/server/db.ts';
@@ -50,14 +51,23 @@ async function inspect(buffer: Buffer, type: string) {
 
 export const POST: APIRoute = async ({ request, locals }) => {
   if (!isSameOrigin(request)) return fail('forbidden', 403);
-  if (!locals.viewer) return fail('unauthenticated', 401);
+  const writer = await requestWriter(locals, request, 'upload');
+  if (writer instanceof Response) return writer;
+  const owner = writer.id;
   if (!request.headers.get('content-type')?.startsWith('multipart/form-data;')) return fail('bad_request', 415);
-  const owner = locals.viewer.id;
   const allowed = await db().begin(async (sql) => {
     await lockOwner(sql, owner);
     const [usage] =
       await sql`select count(*)::int used from slip.upload_attempts where owner_id=${owner} and tried_at>slip.policy_now()-interval '10 minutes'`;
     if (usage.used >= limit) return false;
+    if (writer.kind === 'guest') {
+      if (usage.used >= 8) return false;
+      await sql`select pg_advisory_xact_lock(hashtext('slip.upload_attempts'), 0)`;
+      const [total] = await sql`select count(*) as used from slip.upload_attempts u
+        join slip.writers w on w.id = u.owner_id where w.account_id is null
+        and u.tried_at > slip.policy_now() - interval '10 minutes'`;
+      if (total.used >= 24) return false;
+    }
     await sql`insert into slip.upload_attempts(owner_id) values (${owner})`;
     return true;
   });

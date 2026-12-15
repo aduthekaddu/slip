@@ -51,7 +51,7 @@ Disclose local edits if dirty. Rerun after fixing the first failed step.
 Read the [feature map](features/README.md). Each focused command replaces
 the last launch command and starts from scratch. For the full suite omit
 all case flags. Start at `/`, type in **Your note**, choose **Publish**,
-then follow **Send sign-in link** through Mailpit in the same browser.
+and open the public URL in a fresh browser. For the account path, choose **Sign in** in **Link settings** before publishing and follow the email through Mailpit.
 Use the existing specs for fresh reader contexts and database assertions.
 
 ## Evidence

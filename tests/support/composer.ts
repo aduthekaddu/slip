@@ -20,6 +20,11 @@ export async function openLinkSettings(page: Page): Promise<void> {
   await expect(slugBox(page)).toBeVisible();
 }
 
+export async function openSignIn(page: Page): Promise<void> {
+  await openLinkSettings(page);
+  await page.locator('#account-signin').click();
+}
+
 export async function enterSlug(page: Page, value: string): Promise<void> {
   await openLinkSettings(page);
   await slugBox(page).fill(value);

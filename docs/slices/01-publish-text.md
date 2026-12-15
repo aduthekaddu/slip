@@ -1,6 +1,6 @@
 # 01. Sign in and publish text
 
-A visitor writes a plain-text note, signs in by email, and publishes it. A second browser can read it without an account. Deliver this slice in one implementation PR against the starter. Slices 02 and 03 add screenshots, pinned and raw routes, and Markdown. See the [slice dependencies](README.md), [publishing rules](../../SPEC.md#write-and-publish), [access settings](../../SPEC.md#access-settings), and [transaction requirements](../../SPEC.md#implementation).
+A visitor can publish a public or link-only note as a guest or sign in by email. The original account checks below still apply. A second browser can read it without an account. Deliver this slice in one implementation PR against the starter. Slices 02 and 03 add screenshots, pinned and raw routes, and Markdown. See the [slice dependencies](README.md), [publishing rules](../../SPEC.md#write-and-publish), [access settings](../../SPEC.md#access-settings), and [transaction requirements](../../SPEC.md#implementation).
 
 ## Reproduce and research
 
@@ -12,7 +12,7 @@ A visitor writes a plain-text note, signs in by email, and publishes it. A secon
 
 Add the runner and a browser case named `publish-link-only` before changing the app. Follow the [shared runner rules](README.md#run-a-slice). Start the built app with clean fixtures. Check that the editor loads, Postgres answers, and the test inbox is reachable.
 
-1. Seed a two-line draft in the starter's `slip:new-draft` format. Open the editor signed out and check both lines. Edit the note, refresh, and check the edit. Find **Publish**, check that link-only is selected above it, and publish.
+1. Seed a two-line draft in the starter's `slip:new-draft` format. Open the editor signed out and check both lines. Edit the note, refresh, and check the edit. Find **Publish**, check that the imported draft kept Link-only, and choose Sign in under Link settings.
 2. Open the test email in the same browser session. Complete sign-in and publish the saved draft. Check that the owner receives a link under `/l/`.
 3. Open that link in a fresh, signed-out browser. Check that the first HTML response contains the note and that the reader preserves both lines. Confirm that Postgres holds one Share pointing to version 1.
 
@@ -22,7 +22,7 @@ Commit the runner and test so a reviewer can check out the red revision. Run `np
 
 Move the editor draft to IndexedDB. Import `slip:new-draft` on first use and keep the old copy until the new write succeeds. Save the source, slug, and access setting before email sign-in. Resume the draft after the callback and use the server-verified account as the owner.
 
-On first publish, claim the unique slug, insert Version 1, and set the Share's current version in one transaction. Default to link-only. Issue a separate link token with at least 128 bits of cryptographically secure randomness. Store its digest in Link. Render the latest plain text on the server after checking current access.
+On first publish, claim the unique slug, insert Version 1, and set the Share's current version in one transaction. Default new drafts to Public. For Link-only, issue a separate link token with at least 128 bits of cryptographically secure randomness. Store its digest in Link. Render the latest plain text on the server after checking current access.
 
 Rebuild and run the same command with the same fixture and assertions. Keep the red result and save the green result alongside it. A passing test must reach the signed-out reader and the version check.
 

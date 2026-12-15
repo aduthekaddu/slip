@@ -9,11 +9,13 @@ const viewer = Astro.locals.viewer;
 const q = (Astro.url.searchParams.get('q') ?? '').toLowerCase();
 const page = versionNumber(Astro.url.searchParams.get('page') ?? '') ?? 1;
 const link = (n:number) => '?' + new URLSearchParams({q,page:String(n)});
-const result = viewer && await library(viewer.id, q, page);
+const owner = viewer?.id ?? Astro.locals.guest;
+const result = owner && await library(owner, q, page);
 ---
 <Page title="My shares · Slip" share>
   <section class="management">
     <h1>My shares</h1>
+    {Astro.locals.guest && <p>These notes belong to this browser. Keep its cookies to manage them.</p>}
     {!result ? <LibrarySignIn /> : <>
       <form class="row" method="get">
         <input class="field" type="search" aria-label="Search by short URL" placeholder="Search by short URL" name="q" value={q} />
