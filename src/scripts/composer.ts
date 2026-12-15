@@ -108,8 +108,8 @@ function markSettings(): void {
 }
 
 settingsToggle.addEventListener('click', () => showSettings(settings.hidden));
-settings.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || event.isComposing) return;
+form.addEventListener('keydown', (event) => {
+  if (settings.hidden || event.key !== 'Escape' || event.isComposing) return;
   event.preventDefault();
   showSettings(false);
   settingsToggle.focus();
