@@ -13,6 +13,7 @@ import {
 } from '../rules.ts';
 import { claimKey, slugCandidate, slugKey } from './crypto.ts';
 import { db } from './db.ts';
+import { hasReceiptCapacity } from './receipts.ts';
 import type { Writer } from './guest.ts';
 import { destination, issue, lockOwner, type Destination } from './links.ts';
 import { appOrigin, positiveInt, uuid } from './http.ts';
@@ -206,6 +207,7 @@ export async function publish(writer: Writer, command: Command): Promise<Publish
       return { code: 'not_found' };
     }
 
+    const window = writer.kind === 'guest' ? Math.max(600, windowSeconds) : windowSeconds;
     let share: Share;
     let content: Content;
     // Check ownership before reporting a quota failure for an existing share.
@@ -227,11 +229,12 @@ export async function publish(writer: Writer, command: Command): Promise<Publish
           return item && ref.image_id === item.imageId && ref.slot === item.slot && ref.alt === item.alt;
         });
         if (!current.author && (!sameImages || command.format !== previous.format)) return { code: 'keep_images' };
-        if (sameImages && command.source === previous.source && command.format === previous.format)
+        if (sameImages && command.source === previous.source && command.format === previous.format) {
+          if (!(await hasReceiptCapacity(sql, owner, limit, window))) return { code: 'rate_limited' };
           return recordReceipt(current, appOrigin + '/share/' + current.slug, null);
+        }
       }
     }
-    const window = writer.kind === 'guest' ? Math.max(600, windowSeconds) : windowSeconds;
     await sql`delete from slip.publish_events where owner_id=${owner} and
       created_at <= statement_timestamp() - make_interval(secs => ${window})`;
     const [usage] = await sql`select count(*)::int as used from slip.publish_events where owner_id=${owner}`;

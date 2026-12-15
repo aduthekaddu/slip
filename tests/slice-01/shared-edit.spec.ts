@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { hasReceiptCapacity } from '../../src/lib/server/receipts.ts';
 import { noteBox, openComposer, enterSlug, publishAndWait } from '../support/composer.ts';
 import { versionCount, withDatabase } from '../support/db.ts';
 import { expectation, observe } from '../support/report.ts';
@@ -115,9 +116,10 @@ test('private notes stay manual before and after a public session', async ({ con
   }
 });
 
-test('an unchanged save survives a lost reply and a later visitor edit', async ({ page, browser }) => {
-  expectation('Retry returns the original version without charging a write. Changed content and revoked access cannot replay it.');
+test('an unchanged save survives a lost reply and a later visitor edit', async ({ context, browser }) => {
+  expectation('Two receipts reach a cap of two. Retry returns the original version without charging a write. Changed content and revoked access cannot replay it.');
   const slug = 'unchanged-retry';
+  const { page } = await signIn(context, slug);
   const path = '/share/' + slug;
   const first = secret(), next = secret();
   await openComposer(page);
@@ -143,6 +145,11 @@ test('an unchanged save survives a lost reply and a later visitor edit', async (
     await noteBox(editor).press('Control+Enter');
     await expect(editor.locator('#alert')).toContainText('confirm publication');
     const data = (await request).postDataJSON();
+    await withDatabase(sql => sql.begin(async tx => {
+      // Creation and the unchanged save seed two receipts for this account.
+      expect(await hasReceiptCapacity(tx, data.expectedAccount, 3, 600)).toBe(true);
+      expect(await hasReceiptCapacity(tx, data.expectedAccount, 2, 600)).toBe(false);
+    }));
 
     await visitor.goto(path);
     await visitor.getByRole('link', { name: 'Edit', exact: true }).click();
@@ -156,7 +163,7 @@ test('an unchanged save survives a lost reply and a later visitor edit', async (
     expect(await versionCount(body.shareId)).toBe(2);
     const events = await withDatabase(sql => sql`select 1 from slip.publish_events where owner_id=${data.expectedAccount}`);
     expect(events).toHaveLength(1);
-    observe('The visitor published version 2. Retry returned version 1, reuse returned 409 and revocation returned 404. Only creation charged the author.');
+    observe('Two receipts reached the test cap. The visitor published version 2. Retry returned version 1, reuse returned 409 and revocation returned 404. Only creation charged the author.');
   } finally {
     await visitor.close();
     await editor.close();
