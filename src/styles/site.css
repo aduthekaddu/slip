@@ -242,7 +242,9 @@ textarea::placeholder, input::placeholder { color: var(--faint); opacity: 1; }
 }
 .live-settings label { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; font-weight: 600; cursor: pointer; }
 .live-settings input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
-.live-settings p { padding-block: 0.35rem; }
+.live-settings p { width: 100%; padding-block: 0.25rem; }
+.live-settings a { color: var(--accent); min-height: 40px; display: inline-flex; align-items: center; }
+.live-settings + .writing { margin-top: 0.75rem; }
 [data-mode='published'] .live-settings { display: none; }
 
 .controls {

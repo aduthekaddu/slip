@@ -27,6 +27,8 @@ const shared = form.dataset.shared === 'true';
 const autosave = document.querySelector<HTMLInputElement>('#autosave');
 const liveSettings = document.querySelector<HTMLElement>('.live-settings');
 const direct = !!autosave?.checked;
+const copyPublic = document.querySelector<HTMLButtonElement>('#copy-public');
+const submitLabel = element('submit-label', HTMLElement);
 let liveTimer: number | undefined;
 let confirmed: PublishPayload | undefined;
 const note = element('note', HTMLTextAreaElement);
@@ -153,6 +155,7 @@ function canAutosave() {
 function updateLiveSettings() {
   if (!autosave || !liveSettings) return;
   liveSettings.hidden = !publicEditor();
+  if (!draft.pending) submitLabel.textContent = shared || canAutosave() ? 'Save now' : 'Publish';
   element('live-warning', HTMLElement).textContent = !autosave.checked
     ? 'Autosave is off. Save your changes manually.'
     : !canAutosave() ? 'Publish to save screenshot changes.'
@@ -166,7 +169,7 @@ function localStatus() {
     showStatus('Not confirmed. Retry to check this save.', 'error');
   } else if (confirmed && samePayload(confirmed, payload())) {
     showStatus('Live · Saved', 'ok');
-  } else if (publicEditor() && note.value) {
+  } else if (publicEditor() && (note.value || confirmed)) {
     showStatus('Saved on this device · Not live', 'ok');
   } else showStatus('Saved on this device', 'ok');
 }
@@ -536,7 +539,9 @@ async function savedLive(share: PublishSuccess, request: NonNullable<Draft['pend
     const manage = element('manage', HTMLAnchorElement);
     manage.href = '/my-shares/' + share.slug;
     manage.hidden = false;
+    manage.textContent = 'Manage';
     liveSettings?.append(manage);
+    if (copyPublic) copyPublic.hidden = false;
   }
   form.dataset.base = String(share.version);
   const pin = document.getElementById('live-version') ?? document.createElement('a');
@@ -560,7 +565,6 @@ async function savedLive(share: PublishSuccess, request: NonNullable<Draft['pend
   await settlePublish(oldKey, request, share.version);
   if (oldKey !== draft.key || (!changed && saveTimer === undefined)) clearBackup(oldKey);
   updateLiveSettings();
-  element('submit-label', HTMLElement).textContent = 'Save now';
   if (samePayload(confirmed, payload())) showStatus('Live · Saved', 'ok');
   else if (canAutosave() && !noteProblem(note.value)) showStatus('Saving…', 'busy');
   else localStatus();
@@ -570,7 +574,7 @@ async function publish(automatic = false): Promise<void> {
   if (publishing || !ready || form.dataset.mode === 'published') return;
   cancelLive();
   if (automatic && (!canAutosave() || draft.pending)) return;
-  const live = draft.pending?.live ?? (automatic || shared || (!!confirmed && canAutosave()));
+  const live = draft.pending?.live ?? (shared || canAutosave());
   if (live && !draft.pending && confirmed && samePayload(confirmed, payload())) return localStatus();
   alertBox.textContent = '';
   draft = { ...draft, validated: true };
@@ -598,8 +602,6 @@ async function publish(automatic = false): Promise<void> {
       !window.confirm('Is this the original account used for this publish? Only retry from that account.')
     )
       return;
-    // A successful claim can turn this address into a reader before the reply
-    // arrives. Reload the local draft on retry, even if another writer won.
     if (automatic && !canAutosave()) return;
     const snapshot = draft.pending?.payload ?? payload();
     let account = form.dataset.account;
@@ -646,6 +648,7 @@ async function publish(automatic = false): Promise<void> {
       await save();
       return;
     }
+    // Reload must find this draft even if another writer claims the URL.
     if (quickSlug) history.replaceState(history.state, '', '/?draft=' + quickSlug);
     if (live && !shareId) {
       slug.readOnly = true;
@@ -704,7 +707,7 @@ async function publish(automatic = false): Promise<void> {
       element('access', HTMLFieldSetElement).disabled = false;
     }
     if (live && !alertBox.textContent && !draft.pending && form.dataset.mode !== 'published') scheduleLive();
-    if (draft.pending?.live) element('submit-label', HTMLElement).textContent = 'Retry';
+    if (draft.pending?.live) submitLabel.textContent = 'Retry';
     publishButton.removeAttribute('aria-busy');
   }
 }
@@ -843,6 +846,13 @@ function announce(message: string): void {
 copyButton.addEventListener('click', async () => {
   if (!(await copyText(note.value, copyButton, announce))) note.select();
 });
+copyPublic?.addEventListener('click', async () => {
+  const address = location.origin + '/share/' + slug.value;
+  const copied = await copyText(address, copyPublic, announce);
+  copyPublic.textContent = copied ? 'Copied' : 'Copy link';
+  if (!copied) alertBox.textContent = 'Copy this link: ' + address;
+  window.setTimeout(() => { copyPublic.textContent = 'Copy link'; }, 1600);
+});
 copyLink.addEventListener('click', async () => {
   alertBox.textContent = '';
   if (!(await copyText(url.value, copyLink, announce))) {
@@ -933,7 +943,7 @@ try {
   ready = true;
   updateLiveSettings();
   if (draft.pending?.live) {
-    element('submit-label', HTMLElement).textContent = 'Retry';
+    submitLabel.textContent = 'Retry';
     if (!shareId) {
       slug.readOnly = true;
       element('access', HTMLFieldSetElement).disabled = true;

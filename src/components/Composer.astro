@@ -61,6 +61,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
   {(quick || live) && (
     <div class="live-settings" hidden={!live}>
       <label><input type="checkbox" id="autosave" checked={live} /> Autosave</label>
+      <button type="button" class="link-button" id="copy-public" hidden={!edit}>Copy link</button>
       <p id="live-warning">Anything you enter here is saved to this public link.</p>
     </div>
   )}
@@ -121,7 +122,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
     <p id="count" hidden></p>
     <div id="publish-cell">
       <button type="submit" class="primary" id="publish" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>
-        <span id="submit-label">{shared ? "Save now" : "Publish"}</span><kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>
+        <span id="submit-label">{live ? "Save now" : "Publish"}</span><kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>
       </button>
     </div>
     <div id="signin-panel" class="panel" hidden>

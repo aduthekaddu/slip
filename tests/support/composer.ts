@@ -31,7 +31,7 @@ export async function enterSlug(page: Page, value: string): Promise<void> {
 }
 
 export function publishButton(page: Page): Locator {
-  return page.getByRole('button', { name: 'Publish', exact: true });
+  return page.getByRole('button', { name: /^(Publish|Save now)$/ });
 }
 
 export function statusLine(page: Page): Locator {

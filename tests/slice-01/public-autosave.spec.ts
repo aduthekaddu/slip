@@ -20,6 +20,9 @@ test('paste at a short address, then keep editing on a phone', async ({ page, br
     await expect.poll(async () => (await reader.request.get(path + '/raw')).text(), { timeout: 5000 }).toBe(first);
     await expect(page.locator('#status')).toContainText('Live');
     await expect(noteBox(page)).toBeEditable();
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('button', { name: 'Copy link', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
     await noteBox(page).pressSequentially(' at ten', { delay: 40 });
     await expect(page.locator('#status')).toContainText('Saving');
     await expect(page.locator('#status')).toContainText('Live');
@@ -123,4 +126,30 @@ test('lost reply and later typing survive refresh', async ({ page }) => {
   expect(await (await page.request.get(path + '/v/2/raw')).text()).toBe(second);
   expect((await page.request.get(path + '/v/4')).status()).toBe(404);
   observe('After reload and keyboard retry, version 2 held the uncertain save, version 3 held later typing and version 4 was absent.');
+});
+
+test('an offline first claim retries from the keyboard without leaving the editor', async ({ page, context }) => {
+  expectation('A failed guest connection and a dropped first receipt keep the editor open. Retry claims one version.');
+  const path = '/share/offline-first';
+  const text = secret();
+  await openComposer(page, path);
+  await context.setOffline(true);
+  await noteBox(page).fill(text);
+  await expect(page.locator('#status')).toContainText('Offline');
+  await context.setOffline(false);
+  expect((await page.request.get(path)).status()).toBe(404);
+  await page.route('**/api/publish', async route => {
+    expect((await route.fetch()).status()).toBe(200);
+    await route.abort();
+  }, { times: 1 });
+  await noteBox(page).press('Control+Enter');
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await page.reload();
+  await expect(noteBox(page)).toHaveValue(text);
+  await noteBox(page).press('Control+Enter');
+  await expect(page.locator('#status')).toContainText('Live');
+  await expect(noteBox(page)).toBeEditable();
+  expect(new URL(page.url()).pathname).toBe(path);
+  expect((await page.request.get(path + '/v/2')).status()).toBe(404);
+  observe('The first GET stayed missing while offline. Retrying the dropped response left one live version and an editable note.');
 });
