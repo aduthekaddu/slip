@@ -185,7 +185,8 @@ function cancelLive() {
 function scheduleLive() {
   cancelLive();
   updateLiveSettings();
-  if (!ready || publishing || draft.pending || !canAutosave() || noteProblem(note.value)) return;
+  if (!ready || publishing || publishCell.hidden || draft.pending || !canAutosave() || noteProblem(note.value)) return;
+  if (shareId && draft.base !== Number(form.dataset.base)) return;
   if (confirmed && samePayload(confirmed, payload())) return;
   liveTimer = window.setTimeout(() => {
     liveTimer = undefined;
@@ -389,6 +390,7 @@ function askToSignIn(): void {
 document.getElementById('account-signin')?.addEventListener('click', askToSignIn);
 element('cancel-signin', HTMLButtonElement).addEventListener('click', () => {
   showStep('publish');
+  scheduleLive();
   note.focus();
 });
 
@@ -505,6 +507,7 @@ function showFailure(failure: PublishFailure): void {
       slug.focus();
       return;
     case 'conflict':
+      form.dataset.base = String(failure.current);
       alertBox.textContent = `Version ${failure.current} was published elsewhere. Your draft is saved here.`;
       const review = element('review', HTMLAnchorElement);
       if (publicEditor()) review.href = `/share/${slug.value}/v/${failure.current}`;
@@ -745,18 +748,14 @@ slug.addEventListener('input', () => {
   checkSlugSoon();
   scheduleSave();
 });
-autosave?.addEventListener('change', () => {
-  cancelLive();
-  updateLiveSettings();
-  void save().catch(() => {});
-});
-for (const radio of [...radios, markdown])
-  radio.addEventListener('change', () => {
-    setVisibility(visibility());
-    cancelLive();
-    updateLiveSettings();
-    if (visibility() !== 'private' && !signinPanel.hidden) showStep('publish');
+for (const control of [...radios, markdown, autosave])
+  control?.addEventListener('change', () => {
+    if (control !== autosave) {
+      setVisibility(visibility());
+      if (visibility() !== 'private' && !signinPanel.hidden) showStep('publish');
+    }
     lastInput = Date.now();
+    scheduleLive();
     void save().catch(() => {});
   });
 
@@ -845,6 +844,9 @@ function adopt(): void {
   updateCount();
   if (status.dataset.tone !== 'error') showStatus('Updated from another tab', 'ok');
 }
+window.addEventListener('pageshow', event => {
+  if (event.persisted) scheduleLive();
+});
 window.addEventListener('pagehide', () => {
   cancelLive();
   if (saveTimer !== undefined) void save().catch(() => {});
@@ -954,7 +956,7 @@ try {
   ready = true;
   // Text and files can also arrive while the recovered Blobs are loading.
   const changed = note.value !== draft.source || freshFiles();
-  if (!stale && (changed || (direct && latest?.visibility === 'public'))) scheduleLive();
+  if (changed || (direct && latest?.visibility === 'public')) scheduleLive();
   else updateLiveSettings();
   if (draft.pending?.live) {
     submitLabel.textContent = 'Retry';
