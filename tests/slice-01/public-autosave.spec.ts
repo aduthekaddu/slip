@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { chooseAccess, enterSlug, noteBox, openComposer, openLinkSettings, publishAndWait } from '../support/composer.ts';
-import { versionCount } from '../support/db.ts';
+import { versionCount, withDatabase } from '../support/db.ts';
 import { expectation, observe } from '../support/report.ts';
 import { change, privacy, secret, track } from '../support/shares.ts';
 
@@ -189,11 +189,21 @@ test('two automatic claims leave the losing draft available without retrying', a
   }
 });
 
+// Guest writes share one quota across the suite. Each browser here writes to just one fixture.
+async function clearRefreshWrites(slug: string) {
+  await withDatabase(sql => sql`
+    delete from slip.publish_events where owner_id in (
+      select r.owner_id from slip.publish_receipts r
+      join slip.shares s on s.id = r.share_id where s.slug = ${slug}
+    )`);
+}
+
 for (const scenario of ['first', 'edit', 'visitor']) {
   test(`refresh before autosave resumes a public ${scenario} paste`, async ({ page, browser }) => {
     expectation('Refresh keeps the draft local until the editor reopens, then publishes it exactly once without more input.');
     const existing = scenario !== 'first';
-    const path = '/share/refresh-' + scenario;
+    const slug = 'refresh-' + scenario;
+    const path = '/share/' + slug;
     const first = secret(), next = secret();
     const reader = await browser.newPage();
     try {
@@ -206,7 +216,7 @@ for (const scenario of ['first', 'edit', 'visitor']) {
         await expect(author.locator('#status')).toContainText('Live');
       }
       if (scenario === 'visitor') {
-        await author.goto('/my-shares/refresh-visitor');
+        await author.goto('/my-shares/' + slug);
         await change(author, 'Allow anyone with this public link to edit');
         await page.goto(path);
         await page.getByRole('link', { name: 'Edit', exact: true }).click();
@@ -235,13 +245,15 @@ for (const scenario of ['first', 'edit', 'visitor']) {
       observe('A separate browser read the recovered paste after refresh. No extra version appeared.');
     } finally {
       await reader.close();
+      await clearRefreshWrites(slug);
     }
   });
 }
 
 test('refresh keeps a stale public draft for review without retrying', async ({ page, browser }) => {
   expectation('A newer public version blocks recovery from publishing the older draft.');
-  const path = '/share/refresh-conflict';
+  const slug = 'refresh-conflict';
+  const path = '/share/' + slug;
   const local = secret(), newer = secret();
   const visitor = await browser.newPage();
   try {
@@ -249,7 +261,7 @@ test('refresh keeps a stale public draft for review without retrying', async ({ 
     await openComposer(page, path);
     await noteBox(page).fill(secret());
     await expect(page.locator('#status')).toContainText('Live');
-    await page.goto('/my-shares/refresh-conflict');
+    await page.goto('/my-shares/' + slug);
     await change(page, 'Allow anyone with this public link to edit');
     await openComposer(page, path);
     await page.clock.pauseAt(new Date(Date.now() + 5000));
@@ -269,5 +281,6 @@ test('refresh keeps a stale public draft for review without retrying', async ({ 
     observe('Version 2 stayed public. The older draft remained visible with a conflict and sent no request.');
   } finally {
     await visitor.close();
+    await clearRefreshWrites(slug);
   }
 });
