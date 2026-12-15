@@ -320,3 +320,97 @@ test('refresh keeps a stale public draft for review without retrying', async ({ 
     await clearGuestWrites(slug);
   }
 });
+
+for (const competing of [false, true]) {
+  const title = 'settling a first claim keeps another tab’s later draft local';
+  test(competing ? title + ' alongside an existing edit' : title, async ({ page, context }) => {
+    expectation('Reopening the public editor recovers later typing without publishing a second version.');
+    const slug = competing ? 'competing-claim' : 'tab-claim';
+    const path = '/share/' + slug;
+    const existing = secret();
+    const first = secret(), later = secret();
+    const committed = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    await page.route('**/api/publish', async route => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      committed.resolve();
+      await release.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
+    await openComposer(page, path);
+    await noteBox(page).fill(first);
+    await committed.promise;
+    const recovery = page.url();
+    try {
+      const other = await context.newPage();
+      await openComposer(other, recovery);
+      await expect(noteBox(other)).toHaveValue(first);
+      await expect(other.getByRole('button', { name: 'Retry' })).toBeVisible();
+      await noteBox(other).fill(later);
+      await expect.poll(() => other.evaluate(key => localStorage.getItem(key), 'slip:unsaved:new:' + slug)).toBeNull();
+      await other.reload();
+      await expect(noteBox(other)).toHaveValue(later);
+      if (competing) {
+        await openComposer(other, path);
+        await other.getByRole('checkbox', { name: 'Autosave' }).uncheck();
+        await noteBox(other).fill(existing);
+        await expect(other.locator('#status')).toContainText('Not live');
+      }
+      await other.close();
+    } finally {
+      release.resolve();
+    }
+    await expect(page.locator('#status')).toContainText('Live');
+    await expect(noteBox(page)).toHaveValue(first);
+    await openComposer(page, path);
+    if (competing) {
+      await expect(noteBox(page)).toHaveValue(existing);
+      await openComposer(page, recovery);
+    }
+    await expect(noteBox(page)).toHaveValue(later);
+    await page.waitForTimeout(1600);
+    expect(await (await page.request.get(path + '/v/1/raw')).text()).toBe(first);
+    expect((await page.request.get(path + '/v/2')).status()).toBe(404);
+    await clearGuestWrites(slug);
+    observe('The second tab reopened its saved text before confirmation. After confirmation the editor recovered it and only version 1 was live.');
+  });
+}
+
+test('Markdown reschedules dirty public text but leaves protected and pending drafts local', async ({ page }) => {
+  expectation('A format change publishes dirty public text and makes no request for protected or uncertain drafts.');
+  const markdown = page.getByRole('checkbox', { name: 'Render as Markdown' });
+  const path = '/share/format-change';
+  const first = secret();
+  let publishes = 0;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/publish') publishes++;
+  });
+  await openComposer(page, path);
+  await openLinkSettings(page);
+  await noteBox(page).fill(secret('**' + first + '**'));
+  await markdown.check();
+  await expect(page.locator('#status')).toContainText('Live');
+  const reader = await page.context().newPage();
+  await reader.goto(path + '/v/1');
+  await expect(reader.locator('#reader-note strong')).toHaveText(first);
+  await reader.close();
+  expect(publishes).toBe(1);
+
+  await page.route('**/api/publish', route => route.abort(), { times: 1 });
+  await noteBox(page).fill(secret());
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await markdown.uncheck();
+  await page.waitForTimeout(1600);
+  expect(publishes).toBe(2);
+
+  await openComposer(page, '/share/format-protected');
+  await openLinkSettings(page);
+  await chooseAccess(page, 'link');
+  await noteBox(page).fill(secret());
+  await markdown.check();
+  await page.waitForTimeout(1600);
+  expect(publishes).toBe(2);
+  await clearGuestWrites('format-change');
+  observe('Version 1 rendered bold text. Toggling Markdown made no further request after a dropped save or with link-only access.');
+});

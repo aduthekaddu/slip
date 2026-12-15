@@ -451,7 +451,7 @@ async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pen
   element('access', HTMLFieldSetElement).disabled = true;
   try {
     await (saveTimer === undefined ? saving : save());
-    await settlePublish(draft.key, request, share.version);
+    await settlePublish(draft.key, request, share);
     clearBackup(draft.key);
     showStatus(changed ? 'Your later changes are saved separately on this device.' : '', 'ok');
   } catch {
@@ -568,7 +568,7 @@ async function savedLive(share: PublishSuccess, request: NonNullable<Draft['pend
     saveTimer = checkpointTimer = undefined;
     await saving;
   }
-  await settlePublish(oldKey, request, share.version);
+  await settlePublish(oldKey, request, share);
   if (oldKey !== draft.key || (!changed && saveTimer === undefined)) clearBackup(oldKey);
   updateLiveSettings();
   if (samePayload(confirmed, payload())) showStatus('Live · Saved', 'ok');
