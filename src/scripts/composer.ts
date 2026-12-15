@@ -900,7 +900,7 @@ function recover(copy: Draft): void {
       () => {
         if (writing !== revision) return;
         if (seq !== null) clearBackup(copy.key, seq);
-        showStatus('Saved on this device', 'ok');
+        localStatus();
       },
       () => {
         if (writing === revision)
@@ -926,7 +926,8 @@ try {
   if (shareId) draft = { ...draft, slug: slug.value, visibility: visibility() };
   markdown.checked = draft.format === 'markdown';
   base = contentOf(draft.source, draft.slug, draft.visibility, draft.format, draft);
-  if (shareId && draft.base !== Number(form.dataset.base) && !draft.pending) {
+  const stale = shareId && draft.base !== Number(form.dataset.base);
+  if (stale && !draft.pending) {
     showFailure({ code: 'conflict', current: Number(form.dataset.base) });
   }
   // New notes accept input while IndexedDB opens. Treat those first keystrokes
@@ -951,7 +952,10 @@ try {
   else if (slug.value) checkSlugSoon();
   updateCount();
   ready = true;
-  updateLiveSettings();
+  // Text and files can also arrive while the recovered Blobs are loading.
+  const changed = note.value !== draft.source || freshFiles();
+  if (!stale && (changed || (direct && latest?.visibility === 'public'))) scheduleLive();
+  else updateLiveSettings();
   if (draft.pending?.live) {
     submitLabel.textContent = 'Retry';
     if (!shareId) {
@@ -959,11 +963,7 @@ try {
       element('access', HTMLFieldSetElement).disabled = true;
     }
   }
-  // Text and files can also arrive while the recovered Blobs are loading.
-  if (note.value !== draft.source || freshFiles()) {
-    scheduleLive();
-    void save().catch(() => {});
-  }
+  if (changed) void save().catch(() => {});
   else if (backup) recover(draft);
   else if (stored || confirmed) localStatus();
   else showStatus('', 'ok');
