@@ -4,7 +4,7 @@
 
 ## Quick sharing
 
-Open `/share/10000` and paste text. At a free address, **Autosave** publishes a public note after a short pause. Wait for **Live** before sending the address. An empty note never claims the address. If someone else claims it first, your text stays on this device. Turn off **Autosave** before typing to publish by hand. The home page, changed addresses, new screenshot uploads, **Link-only**, and **Private** require **Publish**.
+Open `/share/10000` and paste text. At a free address, **Autosave** publishes a public note after a short pause. Wait for **Live** before sending the address. An empty note never claims the address. If someone else claims it first, your text stays on this device. Turn off **Autosave** before typing to publish by hand. The home page, changed addresses, screenshot changes, **Link-only**, and **Private** require **Publish**.
 
 Open your public link to keep editing. Each changed save creates a version. Use **Read** for the reader or open a numbered version to view that snapshot. If a save fails, keep the draft and retry. If another writer published first, review the latest version before combining changes.
 

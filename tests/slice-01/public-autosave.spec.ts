@@ -153,3 +153,33 @@ test('an offline first claim retries from the keyboard without leaving the edito
   expect((await page.request.get(path + '/v/2')).status()).toBe(404);
   observe('The first GET stayed missing while offline. Retrying the dropped response left one live version and an editable note.');
 });
+
+test('two automatic claims leave the losing draft available without retrying', async ({ page, browser }) => {
+  expectation('Two browsers paste at one address. One claim succeeds. The other stops and keeps the text through reload.');
+  const other = await browser.newPage();
+  const path = '/share/quick-race';
+  const pages = [page, other];
+  const texts = [secret(), secret()];
+  let attempts = 0;
+  try {
+    await Promise.all(pages.map(async p => {
+      await openComposer(p, path);
+      p.on('request', req => { if (new URL(req.url()).pathname === '/api/publish') attempts++; });
+    }));
+    const replies = pages.map(p => p.waitForResponse(res => new URL(res.url()).pathname === '/api/publish'));
+    await Promise.all(pages.map((p, i) => noteBox(p).fill(texts[i])));
+    const statuses = (await Promise.all(replies)).map(res => res.status());
+    expect([...statuses].sort()).toEqual([200, 409]);
+    const lost = statuses.indexOf(409);
+    const tab = pages[lost];
+    await expect(tab.locator('#slug-hint')).toContainText('taken');
+    await tab.waitForTimeout(1800);
+    expect(attempts).toBe(2);
+    await tab.reload();
+    await expect(noteBox(tab)).toHaveValue(texts[lost]);
+    expect(await (await tab.request.get(path + '/raw')).text()).toBe(texts[1 - lost]);
+    observe('Two automatic requests returned 200 and 409. No extra writes followed and both texts survived.');
+  } finally {
+    await other.close();
+  }
+});

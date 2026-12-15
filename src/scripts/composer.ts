@@ -148,8 +148,11 @@ function publicEditor() {
 }
 
 function canAutosave() {
+  if (!publicEditor() || !autosave?.checked) return false;
+  if (shared) return true;
   const { images, detached } = photos.current();
-  return publicEditor() && !!autosave?.checked && !images.some(i => i.fileId) && (shared || !detached.length);
+  return !detached.length && !images.some(i => i.fileId)
+    && JSON.stringify(photos.payload()) === JSON.stringify(confirmed?.images ?? []);
 }
 
 function updateLiveSettings() {
@@ -582,6 +585,7 @@ async function publish(automatic = false): Promise<void> {
     await save().catch(() => {});
     return;
   }
+  let resumeAutosave = false;
   publishing = true;
   publishButton.setAttribute('aria-busy', 'true');
   try {
@@ -617,7 +621,10 @@ async function publish(automatic = false): Promise<void> {
       });
       form.dataset.account = account;
     }
-    if (automatic && (!canAutosave() || !samePayload(snapshot, payload()))) return;
+    if (automatic && (!canAutosave() || !samePayload(snapshot, payload()))) {
+      resumeAutosave = true;
+      return;
+    }
     let pending: NonNullable<Draft['pending']> = draft.pending ?? {
       live,
       phase: 'uploading',
@@ -646,6 +653,7 @@ async function publish(automatic = false): Promise<void> {
     if (automatic && (!canAutosave() || !samePayload(snapshot, payload()))) {
       draft = { ...draft, pending: null };
       await save();
+      resumeAutosave = true;
       return;
     }
     // Reload must find this draft even if another writer claims the URL.
@@ -673,8 +681,10 @@ async function publish(automatic = false): Promise<void> {
       if ('code' in body && body.code === 'upload_required') throw Error('Retry staging');
     }
     if (response.ok && 'url' in body) {
-      if (pending.live && body.url && body.visibility === 'public') await savedLive(body, pending);
-      else await showIssued(body, pending);
+      if (pending.live && body.url && body.visibility === 'public') {
+        await savedLive(body, pending);
+        resumeAutosave = true;
+      } else await showIssued(body, pending);
     } else if ('code' in body) {
       // Authentication runs before receipt lookup. A 401 leaves any earlier
       // commit unresolved, so keep the exact request through sign-in.
@@ -706,7 +716,7 @@ async function publish(automatic = false): Promise<void> {
       slug.readOnly = false;
       element('access', HTMLFieldSetElement).disabled = false;
     }
-    if (live && !alertBox.textContent && !draft.pending && form.dataset.mode !== 'published') scheduleLive();
+    if (resumeAutosave) scheduleLive();
     if (draft.pending?.live) submitLabel.textContent = 'Retry';
     publishButton.removeAttribute('aria-busy');
   }
