@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { noteBox, openComposer, publishButton, waitForSaved } from '../support/composer.ts';
+import { noteBox, openComposer, openSignIn, waitForSaved } from '../support/composer.ts';
 import { signInLink, uniqueEmail } from '../support/inbox.ts';
 import { expectation, observe, recordSensitive } from '../support/report.ts';
 
@@ -19,7 +19,7 @@ test('sign-in link opened in another browser says where the draft is', async ({ 
     recordSensitive('note', text);
     await noteBox(page).fill(text);
     await waitForSaved(page);
-    await publishButton(page).click();
+    await openSignIn(page);
     const email = uniqueEmail('sign-in-elsewhere');
     await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();

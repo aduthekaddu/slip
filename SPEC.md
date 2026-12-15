@@ -8,7 +8,7 @@ This draft describes the first release. The local starter implements a plain-tex
 
 ## Goal
 
-Paste a note, choose who can read it, and share a URL. A reader can open a public or link-only share without an account. Owners sign in when they first publish or manage a share. Drafting starts before sign-in.
+Paste a note, choose who can read it, and share a URL. A reader can open a public or link-only share without an account. Public and link-only notes need no sign-in. Guests manage their own shares in the same browser. Private notes require a verified account.
 
 ## Write and publish
 
@@ -16,12 +16,12 @@ Paste a note, choose who can read it, and share a URL. A reader can open a publi
 - Store the original source text. Preserve line breaks in plain notes and offer the raw URL for exact text, including Markdown syntax.
 - Save in-progress text, settings, and image files in the current browser. Keep the draft through refresh, sign-in, validation errors, and upload or publish failures. Keep it until the server confirms the exact draft that succeeded. Preserve edits made after that publish started. Show a message when local storage fails.
 - The owner can choose `1`, `2`, or `deploy-notes` as the slug, the last part of the short URL. Normalize ASCII letters to lowercase and allow 1 to 64 letters, digits, or hyphens with an alphanumeric first and last character. When the field is blank, generate a random slug and retry a collision.
-- Claim the slug inside the first successful publish transaction. If a custom slug is taken, show an error beside the field and keep the draft. Visiting a share URL only reads it. Keep the slug reserved after deletion so a saved URL can never lead to someone else's note.
+- Claim the slug inside the first successful publish transaction. If a custom slug is taken, show an error beside the field and keep the draft. Visiting a share URL only reads it. If a valid short address has no readable note, offer a separate new draft with that slug. Use the same response for missing and denied reads. A draft has no edit rights and checks availability only on Publish. Keep the slug reserved after deletion so a saved URL can never lead to someone else's note.
 - Reject blank or whitespace-only notes unless they contain a screenshot. Start with limits of 100,000 UTF-16 code units of text and eight screenshots per version. Accept PNG, JPEG, and WebP up to 5 MiB and 20 million pixels each. Verify the type and dimensions before storing a screenshot. Show a clear error beside the item that exceeds a limit.
 
 ## Access settings
 
-Default new shares to link-only. Show the selected access setting above **Publish**.
+Default new shares to Public. Keep the saved setting of each existing draft, including Link-only for drafts imported from the starter. Show the selected access setting above **Publish**.
 
 | Setting | URL to send | Who can open it |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Default new shares to link-only. Show the selected access setting above **Publis
 | Link-only | `/l/<token>` | Anyone with the separate random URL. The owner can add a password. When set, the reader enters it in the browser without signing in. |
 | Private | `/share/deploy-notes` | The signed-in owner and people the owner invites. A recipient must verify the email address on the invitation. |
 
-- The short path of a link-only share is available only to its signed-in owner. Never redirect it to the random URL for an anonymous visitor. Generate link tokens with at least 128 bits from a cryptographically secure random source. Show the URL when issuing it and let the owner replace it from **My shares**. Replacement immediately disables the old token and its password grants.
+- The short path of a link-only share is available only to its signed-in owner. Guest writers manage it in My shares and read it at the random URL. Never redirect it to the random URL for an anonymous visitor. Generate link tokens with at least 128 bits from a cryptographically secure random source. Show the URL when issuing it and let the owner replace it from **My shares**. Replacement immediately disables the old token and its password grants.
 - Hash link passwords with Argon2id and rate-limit attempts. A successful unlock grants access to that link in the browser for one hour through a secure HTTP-only cookie. Never put the password in a URL. Changing or removing the password invalidates prior grants. Check the current share and token on each request. [OWASP password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
 - Access changes, removed invitations, expiry, revocation, and deletion take effect on the next request across every version, raw response, and screenshot. Switching away from link-only retires its token. A later switch back issues a new one. Treat a missing share or a denied request to a short path the same. A generic missing page can offer sign-in and return to the same path.
 - Keep share responses out of shared caches and set `Cache-Control: no-store` at launch, including on public shares. Keep library listings owner-only and keep share routes out of search indexes. Use `Referrer-Policy: no-referrer` on share responses and redact tokens, passwords, and note bodies from logs. Access changes apply to future responses. Readers may already have copies they saved.
@@ -56,6 +56,7 @@ Use Supabase for Postgres, email sign-in, and a private screenshot bucket. Keep 
 
 | Record | What it owns |
 | --- | --- |
+| Writer | Verified account or browser identity. The browser holds an encrypted HTTP-only cookie. A writer ID alone grants no rights. |
 | Share | Owner, unique slug, current version, visibility, lifecycle, and optional expiry. |
 | Version | Share ID, unique version number within the share, source text, publish time, and screenshot references. |
 | Screenshot | Share ID and private storage key for immutable bytes. |
@@ -77,7 +78,7 @@ Reserve space for each screenshot with its stored dimensions. Load screenshots b
 | Open a public or ordinary link-only share in a fresh browser session. | The note opens without an account. The link-only short path reveals neither the note nor its random URL. |
 | Open a password-protected link with a fresh browser session. | The reader can unlock it without signing in. Before unlock, pinned versions, raw text, and screenshots stay unavailable. Rotating the token or password invalidates an earlier unlock. |
 | Open a private share as the owner, an invited account, and a different account. | Only the owner and the invited account can read it. Remove the invitation and verify that the next request is denied. |
-| Visit an unused short path and race two publishes for the same slug. | Visiting it changes nothing. Exactly one publish claims it. The other receives a conflict and retains its draft. |
+| Visit an unused short path and race two publishes for the same slug. | Visiting it starts a local draft at that slug and changes nothing on the server. Exactly one publish claims it. The other receives a conflict and retains its draft. |
 | Paste a screenshot and make its upload fail. Then refresh and retry. | The draft still includes the text and screenshot. A successful retry creates exactly one version. |
 | Publish twice, reopen version 1, and restore it. | The pinned URL and its raw text and images still show version 1. The latest URL shows version 3 with the restored content. |
 | Submit a blank note, an oversized note, a wrong image type, and a duplicate request. | The editor explains invalid input and retains it. The duplicate request creates one version. |

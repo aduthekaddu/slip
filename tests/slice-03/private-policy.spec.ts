@@ -33,6 +33,7 @@ test('switch a link to private, bind existing accounts and cancel pending invita
   };
   await invite(pending);
   await guest.goto(short);
+  await guest.locator('#account-signin').click();
   await guest.fill('#email', pending);
   await guest.getByRole('button', { name: 'Send sign-in link' }).click();
   const link = await signInLink(pending);

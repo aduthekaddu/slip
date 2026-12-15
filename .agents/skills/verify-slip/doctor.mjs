@@ -27,6 +27,7 @@ assert.deepEqual(
   'Missing or unexpected cases',
 );
 const counts = {
+  guest: 4,
   'quick-share': 6,
   layout: 2,
   ingress: 2,

@@ -13,6 +13,7 @@ import {
 } from '../rules.ts';
 import { claimKey, slugCandidate, slugKey } from './crypto.ts';
 import { db } from './db.ts';
+import type { Writer } from './guest.ts';
 import { destination, issue, lockOwner, type Destination } from './links.ts';
 import { positiveInt, uuid } from './http.ts';
 
@@ -166,7 +167,8 @@ async function claim(
   }
 }
 
-export async function publish(owner: string, command: Command): Promise<PublishSuccess | PublishFailure> {
+export async function publish(writer: Writer, command: Command): Promise<PublishSuccess | PublishFailure> {
+  const owner = writer.id;
   return db().begin(async (sql): Promise<PublishSuccess | PublishFailure> => {
     await lockOwner(sql, owner);
     const prior = await replay(sql, owner, command);
@@ -192,10 +194,19 @@ export async function publish(owner: string, command: Command): Promise<PublishS
       `;
       if (!current) return { code: 'not_found' };
     }
+    const window = writer.kind === 'guest' ? Math.max(600, windowSeconds) : windowSeconds;
     await sql`delete from slip.publish_events where owner_id=${owner} and
-      created_at <= statement_timestamp() - make_interval(secs => ${windowSeconds})`;
+      created_at <= statement_timestamp() - make_interval(secs => ${window})`;
     const [usage] = await sql`select count(*)::int as used from slip.publish_events where owner_id=${owner}`;
     if (usage.used >= limit) return { code: 'rate_limited' };
+    if (writer.kind === 'guest') {
+      if (usage.used >= 5) return { code: 'rate_limited' };
+      await sql`select pg_advisory_xact_lock(hashtext('slip.publish_events'), 0)`;
+      const [total] = await sql`select count(*) as used from slip.publish_events e
+        join slip.writers w on w.id = e.owner_id where w.account_id is null
+        and e.created_at > statement_timestamp() - interval '10 minutes'`;
+      if (total.used >= 30) return { code: 'rate_limited' };
+    }
 
     if (command.kind !== 'create' && current && current.version !== command.base)
       return { code: 'conflict', current: current.version };

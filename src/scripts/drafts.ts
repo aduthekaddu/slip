@@ -9,7 +9,7 @@ import {
   type Visibility,
 } from '../lib/rules.ts';
 
-export type DraftKey = 'new' | `share:${string}`;
+export type DraftKey = 'new' | `new:${string}` | `share:${string}`;
 
 export type Draft = {
   key: DraftKey;
@@ -152,9 +152,9 @@ export async function saveDraft(draft: Draft, onlyIfNewer = false): Promise<void
   await done;
 }
 
-export async function loadEditDraft(shareId: string): Promise<Draft | null> {
+export async function loadDraft(key: DraftKey): Promise<Draft | null> {
   const db = await open();
-  const request = db.transaction(store).objectStore(store).get(`share:${shareId}`);
+  const request = db.transaction(store).objectStore(store).get(key);
   return (await result(request)) ?? null;
 }
 

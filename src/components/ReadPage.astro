@@ -2,6 +2,7 @@
 import Unlock from './Unlock.astro';
 import Page from '../layouts/Page.astro';
 import Reader from './Reader.astro';
+import Composer from './Composer.astro';
 import Missing from './Missing.astro';
 import type { ShortNote } from '../lib/server/read.ts';
 
@@ -20,6 +21,25 @@ const { note } = Astro.props;
   ) : note ? (
     <Reader note={note} editPath={note.owner ? `/share/${note.slug}/edit` : undefined} />
   ) : (
-    <Missing />
+    <>
+      <Missing />
+      <template id="new-note-template"><Composer quick /></template>
+    </>
   )}
 </Page>
+
+<script>
+  import { readSlugField } from '../lib/rules.ts';
+  // Read failures share one response. Only a short address offers a separate create form.
+  const template = document.querySelector<HTMLTemplateElement>('#new-note-template');
+  if (template) {
+    const path = /^\/share\/([^/]+)\/?$/.exec(location.pathname);
+    const field = readSlugField(path?.[1] ?? '');
+    if (field.ok && field.slug) {
+      document.title = 'Write a new note · Slip';
+      document.querySelector('main')!.replaceChildren(template.content);
+      (document.getElementById('slug') as HTMLInputElement).value = field.slug;
+      await import('../scripts/composer.ts');
+    }
+  }
+</script>

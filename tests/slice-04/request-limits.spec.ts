@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
-import { openComposer } from '../support/composer.ts';
+import { chooseAccess, openComposer } from '../support/composer.ts';
 import { accountId, versionCount, withDatabase } from '../support/db.ts';
 import { expectation, observe } from '../support/report.ts';
 import { attach, fixture, publishImage, upload } from '../support/screens.ts';
@@ -71,6 +71,7 @@ test('publish and upload limits follow accounts, unlock limits follow links', as
 
   const other = await signIn(await browser.newContext(), 'other-quota');
   await attach(other.page);
+  await chooseAccess(other.page, 'link');
   const second = await publishImage(other.page);
   await unlock(guest, second.url, await protect(other.page, second.slug));
   observe(

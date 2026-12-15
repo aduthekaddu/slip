@@ -24,6 +24,7 @@ export async function confirmAccount(account: string, email: string) {
     select id,lower(email) from auth.users where id=${account} and lower(email)=${email} and email_confirmed_at is not null
     on conflict(account_id) do update set email=excluded.email returning account_id`;
     if (!verified.length) return;
+    await sql`insert into slip.writers(id,account_id) values(${account},${account}) on conflict (account_id) do nothing`;
     const shares = await sql`select s.id from slip.shares s join slip.invitations i on i.share_id=s.id
     where i.email=${email} and i.account_id is null and s.visibility='private' and s.deleted_at is null
     order by s.id for update of s`;

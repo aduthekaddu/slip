@@ -1,10 +1,12 @@
 ---
 import Composer from '../components/Composer.astro';
+import { readSlugField } from '../lib/rules.ts';
 import Page from '../layouts/Page.astro';
 
+const resume = readSlugField(Astro.url.searchParams.get('draft') ?? '');
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 
 <Page title="Write a note · Slip">
-  <Composer />
+  <Composer resume={resume.ok ? resume.slug ?? undefined : undefined} />
 </Page>

@@ -4,7 +4,7 @@ import { attach, publishImage } from './screens.ts';
 import { signIn } from './session.ts';
 import { change, secret, privacy, post, capture } from './shares.ts';
 import { unlock } from './unlock.ts';
-import { openComposer } from './composer.ts';
+import { chooseAccess, openComposer } from './composer.ts';
 import { withDatabase } from './db.ts';
 import { uniqueEmail, signInLink } from './inbox.ts';
 import { randomUUID } from 'node:crypto';
@@ -21,6 +21,7 @@ export async function accessMatrix({ context, browser }: { context: BrowserConte
     fresh = await browser.newPage();
   const pages = [page, invited.page, other.page, guest, fresh];
   const { source, label, bytes } = await attach(page);
+  await chooseAccess(page, 'link');
   const { url, slug, shareId } = await publishImage(page);
   const short = '/share/' + slug,
     history = '/my-shares/' + slug;
@@ -109,6 +110,7 @@ export async function accessMatrix({ context, browser }: { context: BrowserConte
   await page.getByLabel('Invite by email').fill(pending);
   await change(page, 'Invite');
   await fresh.goto(short);
+  await fresh.locator('#account-signin').click();
   await fresh.fill('#email', pending);
   await fresh.getByRole('button', { name: 'Send sign-in link' }).click();
   await signInLink(pending);

@@ -46,7 +46,7 @@ const { note } = Astro.props;
   )}
   <div class="row">
     {(['link', 'public', 'private'] as const)
-      .filter((value) => value !== note.visibility)
+      .filter((value) => value !== note.visibility && (value !== 'private' || Astro.locals.viewer))
       .map((value) => (
         <button type="button" class="quiet" data-action="visibility" data-value={value}>
           Make {value === 'link' ? 'link-only' : value}

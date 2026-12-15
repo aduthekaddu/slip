@@ -2,9 +2,9 @@
 import type { OwnedNote } from '../lib/server/ownership.ts';
 import CopyButton from './CopyButton.astro';
 
-interface Props { edit?: OwnedNote; }
-const { edit } = Astro.props;
-const back = edit && (edit.enabled ? '/share/' : '/my-shares/') + edit.slug;
+interface Props { edit?: OwnedNote; quick?: boolean; resume?: string; }
+const { edit, resume, quick = !!resume } = Astro.props;
+const back = edit && (edit.enabled && !(Astro.locals.guest && edit.visibility === 'link') ? '/share/' : '/my-shares/') + edit.slug;
 const signedIn = Astro.locals.viewer !== null;
 // HTML discards the first newline after <textarea>. Supply it ourselves
 // so an edit preserves even a note that starts with a blank line.
@@ -15,10 +15,17 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 ---
 
 <form method="post" id="ticket" data-mode="form" data-signed-in={String(signedIn)}
-      data-account={Astro.locals.viewer?.id} data-share={edit?.id} data-base={edit?.version} novalidate>
+      data-account={Astro.locals.viewer?.id ?? Astro.locals.guest} data-share={edit?.id} data-base={edit?.version} novalidate>
   <div class="tools">
     <CopyButton id="copy-text" />
   </div>
+
+  {quick && (
+    <p class="quick-heading">
+      <span>New note <span id="draft-address"></span></span>
+      {!signedIn && <button type="button" class="link-button" id="account-signin">Sign in to check access</button>}
+    </p>
+  )}
 
   {notice && (
     <div id="signin-notice" class="notice" role="alert" data-kind={notice}>
@@ -55,7 +62,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       <button type="button" id="settings-toggle" aria-expanded="false" aria-controls="link-settings"
         title="Choose access and a short URL" disabled>
         Link settings <span aria-hidden="true">·</span>
-        <span id="access-label">{edit?.visibility === 'private'?'Private':edit?.visibility === 'public' ? 'Public' : 'Link-only'}</span>
+        <span id="access-label">{edit?.visibility === 'private'?'Private':edit?.visibility === 'link' ? 'Link-only' : 'Public'}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
           <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
         </svg>
@@ -64,11 +71,11 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
         <fieldset id="access" disabled={!!edit}>
           <legend class="vh">Who can open it</legend>
           <label>
-            <input type="radio" name="visibility" value="link" checked={!edit || edit.visibility === 'link'} aria-describedby="access-desc" />
+            <input type="radio" name="visibility" value="link" checked={edit?.visibility === 'link'} aria-describedby="access-desc" />
             Link-only
           </label>
           <label>
-            <input type="radio" name="visibility" value="public" checked={edit?.visibility === 'public'} aria-describedby="access-desc" />
+            <input type="radio" name="visibility" value="public" checked={!edit || edit.visibility === 'public'} aria-describedby="access-desc" />
             Public
           </label>
           <label><input type="radio" name="visibility" value="private" checked={edit?.visibility === 'private'} aria-describedby="access-desc" /> Private</label>
@@ -78,7 +85,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
           <label for="slug" class="vh">Short URL</label>
           <div class="url-field">
             <span aria-hidden="true">/share/</span>
-            <input id="slug" name="slug" value={edit?.slug} type="text" inputmode="url" placeholder="Short URL (optional)"
+            <input id="slug" name="slug" value={edit?.slug ?? resume} type="text" inputmode="url" placeholder="Short URL (optional)"
               autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="access-desc slug-hint" readonly={!!edit} />
           </div>
           <div class="slug-help">
@@ -89,6 +96,10 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
         <label class="format"><input id="markdown" type="checkbox" checked={edit?.format === 'markdown'} /> Render as Markdown</label>
         <label class="picker" for="screenshots">Add screenshot</label>
         <input id="screenshots" class="vh" type="file" accept="image/png,image/jpeg,image/webp" multiple />
+        {!signedIn && !edit && <p class="guest-help">
+          Manage public and link-only notes in this browser.{' '}
+          {!quick && <button type="button" class="link-button" id="account-signin">Sign in</button>}
+        </p>}
       </div>
     </div>
     <p class="error" id="note-error" role="alert"></p>
@@ -100,13 +111,14 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       </button>
     </div>
     <div id="signin-panel" class="panel" hidden>
-      <label for="email">Sign in to publish</label>
+      <label for="email">Sign in by email</label>
       <p>We’ll email you a link. Open it in this browser to continue with your draft.</p>
       <div class="row">
         <input id="email" class="field" type="email" form="signin-form" aria-label="Email" autocomplete="email"
           placeholder="Email" required />
         <button type="submit" class="primary" form="signin-form" id="send-link">Send sign-in link</button>
       </div>
+      <button type="button" id="cancel-signin" class="link-button">Back to writing</button>
     </div>
     <div id="sent-panel" class="panel" hidden>
       <p id="sent" tabindex="-1">Check your inbox. We sent a sign-in link to <span id="sent-address"></span>.</p>
@@ -116,6 +128,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
     <div id="issued" class="panel" hidden>
       <p class="issued-head"><span class="badge">Published</span> <span id="version"></span> · <span id="published-access"></span></p>
       <p id="published-hint">This version is published, so typing here won’t change it. Choose Edit to change it.</p>
+      {!signedIn && <p class="guest-help">Use My shares in this browser to edit or delete. Access ends when the guest cookie expires or you clear it.</p>}
       <a href="/my-shares" id="manage" hidden>Manage access in My shares</a>
       <div class="row link-row" id="destination">
         <input id="issued-url" class="field" type="text" aria-label="Your link" readonly />

@@ -60,6 +60,7 @@ test('readers-and-owner-edits', async ({ browser, baseURL }) => {
     await openComposer(page);
     await noteBox(page).fill(linkNote);
     await enterSlug(page, linkSlug);
+    await chooseAccess(page, 'link');
     const linkReply = await publishAndWait(page);
     expect(linkReply.status, 'the link-only note publishes').toBe(200);
     if (!isPublished(linkReply.body)) throw new Error('The link-only publish reply carried no share.');

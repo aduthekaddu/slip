@@ -1,7 +1,5 @@
-// Email sign-in for a browser context. The editor's sign-in panel is the only sign-in the
-// app offers, so the tests use the same path a reader would.
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { noteBox, openComposer, publishButton } from './composer.ts';
+import { noteBox, openComposer, openSignIn } from './composer.ts';
 import { signInLink, uniqueEmail } from './inbox.ts';
 import { recordSensitive } from './report.ts';
 
@@ -16,7 +14,7 @@ export async function signIn(context: BrowserContext, caseName: string): Promise
   });
   await openComposer(page);
   await noteBox(page).fill(`Signing in for ${caseName}.`);
-  await publishButton(page).click();
+  await openSignIn(page);
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();
   await expect(page.getByText('Check your inbox').first(), 'the editor confirms the email was sent').toBeVisible();

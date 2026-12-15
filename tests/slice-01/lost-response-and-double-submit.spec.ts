@@ -4,6 +4,7 @@ import type { PublishedShare } from '../../src/lib/rules.ts';
 import {
   alertLine,
   apiPublish,
+  chooseAccess,
   enterSlug,
   failureCode,
   isPublished,
@@ -66,6 +67,7 @@ test('lost-response-and-double-submit', async ({ browser, baseURL }) => {
     await openComposer(page);
     await noteBox(page).fill(note);
     await enterSlug(page, slug);
+    await chooseAccess(page, 'link');
     await publishButton(page).click();
     await expect(alertLine(page), 'the editor reports the unreachable server').not.toBeEmpty();
     await page.unroute('**/api/publish');

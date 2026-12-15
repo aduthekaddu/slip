@@ -8,7 +8,7 @@ import {
   noteBox,
   openComposer,
   openLinkSettings,
-  publishButton,
+  openSignIn,
   slugBox,
   statusLine,
   waitForSaved,
@@ -55,7 +55,7 @@ test('draft-recovery', async ({ page, browser }) => {
   observe('Text, slug, and access setting survived refresh: true');
 
   const email = uniqueEmail('draft-recovery');
-  await publishButton(page).click();
+  await openSignIn(page);
   await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('button', { name: 'Send sign-in link', exact: true }).click();
   await expect(page.getByText('Check your inbox').first(), 'the editor confirms the email was sent').toBeVisible();
