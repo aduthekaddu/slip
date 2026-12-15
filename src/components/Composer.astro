@@ -2,8 +2,9 @@
 import type { OwnedNote } from '../lib/server/ownership.ts';
 import CopyButton from './CopyButton.astro';
 
-interface Props { edit?: OwnedNote; quick?: boolean; resume?: string; }
-const { edit, resume, quick = !!resume } = Astro.props;
+interface Props { edit?: OwnedNote; inTemplate?: boolean; resume?: string; }
+const { edit, resume, inTemplate } = Astro.props;
+const quick = inTemplate || !!resume;
 const back = edit && (edit.enabled && !(Astro.locals.guest && edit.visibility === 'link') ? '/share/' : '/my-shares/') + edit.slug;
 const signedIn = Astro.locals.viewer !== null;
 // HTML discards the first newline after <textarea>. Supply it ourselves
@@ -147,6 +148,8 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 </form>
 <form method="post" id="signin-form" novalidate></form>
 
-<script>
-  import '../scripts/composer.ts';
-</script>
+{!inTemplate && (
+  <script>
+    import '../scripts/composer.ts';
+  </script>
+)}

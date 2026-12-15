@@ -7,8 +7,10 @@ for (const slug of ['1000', 'kaddu']) {
     expectation('Opening a short address starts a new draft. Only Publish creates the public note at that address.');
     recordSensitive('note', 'Meet at the park.');
     const path = '/share/' + slug;
-    await page.goto(path);
+    expect((await page.goto(path))?.status()).toBe(404);
     await expect(noteBox(page)).toBeVisible({ timeout: 2000 });
+    await expect(page.locator('#settings-toggle')).toBeEnabled();
+    await expect(publishButton(page)).toBeEnabled();
     await openLinkSettings(page);
     await expect(slugBox(page)).toHaveValue(slug);
     await expect(accessRadio(page, 'public')).toBeChecked();
@@ -23,6 +25,8 @@ for (const slug of ['1000', 'kaddu']) {
       await expect(noteBox(fresh)).toHaveCount(0);
       await expect(fresh.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
       expect((await fresh.goto(path + '/edit'))?.status()).toBe(404);
+      // The activated form must not load a second editor script.
+      expect(await page.locator('main script[type="module"]').count()).toBe(0);
       observe('The fresh browser saw 404 before Publish, 200 after it, and 404 on Edit.');
     } finally {
       await fresh.close();
