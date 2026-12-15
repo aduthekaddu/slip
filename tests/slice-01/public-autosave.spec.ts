@@ -1,0 +1,126 @@
+import { expect, test } from '@playwright/test';
+import { chooseAccess, enterSlug, noteBox, openComposer, openLinkSettings, publishAndWait } from '../support/composer.ts';
+import { versionCount } from '../support/db.ts';
+import { expectation, observe } from '../support/report.ts';
+import { privacy, secret, track } from '../support/shares.ts';
+
+test('paste at a short address, then keep editing on a phone', async ({ page, browser }) => {
+  expectation('An empty address stays free. A public paste and later edits go live without a click. Another browser reads only.');
+  const path = '/share/10000';
+  const first = secret('Saturday walk');
+  const next = secret('Saturday walk at ten');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openComposer(page, path);
+  await noteBox(page).fill('  ');
+  await page.waitForTimeout(1600);
+  expect((await page.request.get(path)).status()).toBe(404);
+  await noteBox(page).fill(first);
+  const reader = await browser.newPage();
+  try {
+    await expect.poll(async () => (await reader.request.get(path + '/raw')).text(), { timeout: 5000 }).toBe(first);
+    await expect(page.locator('#status')).toContainText('Live');
+    await expect(noteBox(page)).toBeEditable();
+    await noteBox(page).pressSequentially(' at ten', { delay: 40 });
+    await expect(page.locator('#status')).toContainText('Saving');
+    await expect(page.locator('#status')).toContainText('Live');
+    await reader.goto(path);
+    await expect(reader.locator('#reader-note')).toHaveText(next);
+    await expect(noteBox(reader)).toHaveCount(0);
+    await page.reload();
+    await expect(noteBox(page)).toBeEditable();
+    await expect(noteBox(page)).toHaveValue(next);
+    await noteBox(page).fill(first);
+    await noteBox(page).fill(next);
+    await page.waitForTimeout(1600);
+    expect((await reader.request.get(path + '/v/3')).status()).toBe(404);
+    expect(await (await reader.request.get(path + '/v/1/raw')).text()).toBe(first);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.goto(path + '/v/1');
+    await expect(noteBox(page)).toHaveCount(0);
+    await expect(page.locator('#reader-note')).toHaveText(first);
+    observe('Empty GET returned 404. Two saves produced two versions, a read-only pin and a read-only second browser at 375 px.');
+  } finally {
+    await reader.close();
+  }
+});
+
+test('home waits for Publish, then the same browser opens the public editor', async ({ page }) => {
+  expectation('Home stays a draft until Publish. The public address opens the editor with no shared caching.');
+  await openComposer(page);
+  await enterSlug(page, 'home-public');
+  await noteBox(page).fill(secret());
+  await page.waitForTimeout(1600);
+  expect((await page.request.get('/share/home-public')).status()).toBe(404);
+  const { body } = await publishAndWait(page);
+  if (!('url' in body && body.url)) throw Error('Missing public link');
+  track(body.url);
+  privacy(await page.request.get(body.url));
+  await page.goto(body.url);
+  await expect(noteBox(page)).toBeEditable({ timeout: 3000 });
+  const next = secret();
+  await noteBox(page).fill(next);
+  await expect.poll(async () => (await page.request.get('/share/home-public/raw')).text()).toBe(next);
+  expect(await versionCount(body.shareId)).toBe(2);
+  observe('Home required Publish, then reopening the public address saved version 2 without a click.');
+});
+
+test('public autosave cancels for protected drafts or when switched off', async ({ page }) => {
+  expectation('Turning off autosave, choosing protected access or changing the address cancels a pending public save.');
+  for (const mode of ['link', 'private', 'manual', 'address']) {
+    const path = '/share/cancel-' + mode;
+    await openComposer(page, path);
+    await expect(page.getByText(/Anything you enter here/)).toBeVisible();
+    await openLinkSettings(page);
+    await noteBox(page).fill(secret());
+    if (mode === 'manual') await page.getByRole('checkbox', { name: 'Autosave' }).uncheck();
+    else if (mode === 'address') await enterSlug(page, 'changed-address');
+    else await chooseAccess(page, mode === 'link' ? 'link' : 'private');
+    await page.waitForTimeout(1600);
+    expect((await page.request.get(path)).status()).toBe(404);
+    expect((await page.request.get('/share/changed-address')).status()).toBe(404);
+    if (mode === 'link') {
+      const { body } = await publishAndWait(page);
+      if (!('url' in body && body.url)) throw Error('Missing link');
+      track(body.url);
+      await page.goto(body.url);
+      await expect(noteBox(page)).toHaveCount(0);
+      await openComposer(page, path + '/edit');
+      await noteBox(page).fill(secret());
+      await page.waitForTimeout(1600);
+      expect(await versionCount(body.shareId)).toBe(1);
+      expect((await publishAndWait(page)).status).toBe(200);
+    }
+  }
+  observe('No automatic claims. Link-only editing required Publish.');
+});
+
+test('lost reply and later typing survive refresh', async ({ page }) => {
+  expectation('Retry confirms the original version once, then saves later typing. The editor keeps keyboard focus.');
+  const path = '/share/recover-public';
+  await openComposer(page, path);
+  const first = secret(), second = secret(), later = secret();
+  await noteBox(page).fill(first);
+  await expect(page.locator('#status')).toContainText('Live', { timeout: 4000 });
+  const committed = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route('**/api/publish', async route => {
+    const result = await route.fetch();
+    expect(result.status()).toBe(200);
+    committed.resolve();
+    await release.promise;
+    await route.abort();
+  }, { times: 1 });
+  await noteBox(page).fill(second);
+  await committed.promise;
+  await noteBox(page).fill(later);
+  release.resolve();
+  await expect(page.locator('#alert')).toContainText('connection');
+  await page.reload();
+  await expect(noteBox(page)).toHaveValue(later);
+  await noteBox(page).press('Control+Enter');
+  await expect.poll(async () => (await page.request.get(path + '/raw')).text()).toBe(later);
+  await expect(noteBox(page)).toBeFocused();
+  expect(await (await page.request.get(path + '/v/2/raw')).text()).toBe(second);
+  expect((await page.request.get(path + '/v/4')).status()).toBe(404);
+  observe('After reload and keyboard retry, version 2 held the uncertain save, version 3 held later typing and version 4 was absent.');
+});
