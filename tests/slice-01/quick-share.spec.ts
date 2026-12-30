@@ -4,14 +4,14 @@ import { expectation, observe, recordSensitive } from '../support/report.ts';
 
 for (const slug of ['1000', 'kaddu']) {
   test('quick share at /share/' + slug, async ({ page, browser, baseURL }) => {
-    expectation('Opening a short address starts a new draft. With autosave off, Publish creates the public note.');
+    expectation('Opening a short address starts a new draft. Only Publish creates the public note.');
     recordSensitive('note', 'Meet at the park.');
     const path = '/share/' + slug;
     expect((await page.goto(path))?.status()).toBe(404);
     await expect(noteBox(page)).toBeVisible({ timeout: 2000 });
     await expect(page.locator('#settings-toggle')).toBeEnabled();
     await expect(publishButton(page)).toBeEnabled();
-    await page.getByRole('checkbox', { name: 'Autosave' }).uncheck();
+    await expect(page.getByRole('checkbox', { name: 'Autosave' })).toHaveCount(0);
     await openLinkSettings(page);
     await expect(slugBox(page)).toHaveValue(slug);
     await expect(accessRadio(page, 'public')).toBeChecked();
@@ -72,7 +72,8 @@ for (const width of [1366, 375]) {
       return {
         left: Math.round(box('.wordmark').left - note.left),
         right: Math.round(box('#theme-toggle').right - note.right),
-        actions: box('#copy-text').right <= box('#theme-toggle').left,
+        actions: box('#copy-text').top >= box('#theme-toggle').bottom &&
+          box('#copy-text').left >= box('.picker').right && box('#copy-text').right <= note.right,
         publish: Math.round(box('#publish').right - note.right),
         settings: Math.round(box('#link-settings').left - note.left),
         overflow: document.documentElement.scrollWidth - innerWidth,

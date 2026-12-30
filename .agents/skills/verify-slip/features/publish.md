@@ -20,7 +20,7 @@ Preconditions: Mailpit must receive the message in the local stack.
 
 - Change access by keyboard with `npm run verify:01 -- --case link-settings --case validation`. Check Public defaults, Link-only selection and visible errors for invalid notes or slugs.
 - Run `npm run verify:01 -- --case quick-share --case guest` for direct public URLs, browser management, concurrent claims, retries and quotas. Run `npm run verify:03 -- --case guest-screenshot` for uploads and cleanup.
-- Publish after sign-in with `npm run verify:01 -- --case publish-link-only`. Check **Open**, **Copy link**, the two-line signed-out reader and one share at version 1.
+- Publish after sign-in with `npm run verify:01 -- --case publish-link-only`. Check **Open**, **Copy share link**, the two-line signed-out reader and one share at version 1.
 - Claim the same URL twice with `npm run verify:01 -- --case slug-claims`. One writer wins and the other keeps the draft.
 - Double-submit and retry with `npm run verify:01 -- --case lost-response-and-double-submit`. Confirm one version per publish and the original link on replay.
 - Publish past the limit with `npm run verify:01 -- --case publish-rate-limit`. The rejected draft stays editable and creates no version.

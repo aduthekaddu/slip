@@ -35,7 +35,7 @@ const counts = {
   ingress: 2,
   'report-queue': 3,
   'report-queue-access': 3,
-  'screenshot-upload': 2,
+  'screenshot-upload': 3,
   'stage-cleanup': 2,
   'screenshot-draft': 4,
   'screenshot-receipts': 4,

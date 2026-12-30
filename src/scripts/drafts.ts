@@ -173,12 +173,13 @@ export async function settlePublish(
   request: NonNullable<Draft['pending']>,
   share: PublishSuccess,
   copies = new Map<string, { file: Blob; digest: string }>(),
-): Promise<void> {
+): Promise<'cleared' | 'retained'> {
   const db = await open();
   const transaction = db.transaction(store, 'readwrite');
   const done = committed(transaction);
   const drafts = transaction.objectStore(store);
   const current = (await result(drafts.get(key))) as Draft | undefined;
+  let retained = !!current;
   if (
     current?.pending?.requestId === request.requestId &&
     current.pending.expectedAccount === request.expectedAccount &&
@@ -192,24 +193,9 @@ export async function settlePublish(
       (payload.kind === 'edit'
         ? current.base === payload.base
         : current.slug === payload.slug && current.visibility === payload.visibility);
+    retained = !unchanged;
     if (unchanged) drafts.delete(key);
-    else if (request.live && payload.kind === 'create') {
-      const destination: DraftKey = `share:${share.shareId}`;
-      const edit = (await result(drafts.get(destination))) as Draft | undefined;
-      const recovered = { ...current, pending: null, autosave: false };
-      // The responding tab may already have saved its own continuation.
-      if (!edit) {
-        drafts.put({ ...recovered, key: destination, base: share.version });
-        drafts.delete(key);
-      } else if (edit.base === share.version && edit.source === current.source &&
-        edit.format === current.format && bySlot(edit.images) === bySlot(current.images) &&
-        bySlot(edit.detached) === bySlot(current.detached)) {
-        drafts.delete(key);
-      } else {
-        // Keep both drafts. The original remains available at /?draft=<slug>.
-        drafts.put(recovered);
-      }
-    } else {
+    else {
       if (payload.kind === 'edit' && current.base === payload.base) {
         const published = new Set(payload.images?.map((item) => item.imageId));
         const omitted = [...(current.images ?? []), ...(current.detached ?? [])].flatMap((item) =>
@@ -244,6 +230,7 @@ export async function settlePublish(
     pruneFiles(drafts);
   }
   await done;
+  return retained ? 'retained' : 'cleared';
 }
 
 // Restores use their own slot so previewing history never settles or rebases an editor.

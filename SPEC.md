@@ -4,7 +4,7 @@ Doc ID: slip/spec-first-release
 
 *Paste it. Pass it on.*
 
-This draft describes the first release. The local starter implements a plain-text draft and a copy button.
+This draft describes the first release.
 
 ## Goal
 
@@ -16,8 +16,10 @@ Paste a note, choose who can read it, and share a URL. A reader can open a publi
 - Store the original source text. Preserve line breaks in plain notes and offer the raw URL for exact text, including Markdown syntax.
 - Save in-progress text, settings, and image files in the current browser. Keep the draft through refresh, sign-in, validation errors, and upload or publish failures. Keep it until the server confirms the exact draft that succeeded. Preserve edits made after that publish started. Show a message when local storage fails.
 - The owner can choose `1`, `2`, or `deploy-notes` as the slug, the last part of the short URL. Normalize ASCII letters to lowercase and allow 1 to 64 letters, digits, or hyphens with an alphanumeric first and last character. When the field is blank, generate a random slug and retry a collision.
-- Claim the slug inside the first successful publish transaction. If a custom slug is taken, show an error beside the field and keep the draft. Visiting a share URL only reads it. If a valid short address has no readable note, offer a separate new draft with that slug. Use the same response for missing and denied reads. A draft has no edit rights. At a direct short address, warn before typing that autosave makes the text public. After a pause, publish valid public text to that address. Cancel pending saves when the writer switches off autosave, changes the address or selects another access setting. Home and protected drafts require **Publish**. Keep the slug reserved after deletion so a saved URL can never lead to someone else's note.
+- Claim the slug inside the first successful publish transaction. If a custom slug is taken, show an error beside the field and keep the draft. Visiting a share URL only reads it. If a valid short address has no readable note, offer a separate new draft with that slug. Use the same response for missing and denied reads. A draft has no edit rights. Home and direct short addresses use the same local editor. Only **Publish** can create a note. Editing a taken address or choosing a generated address keeps the draft and its audience local until the writer tries again. Keep the slug reserved after deletion so a saved URL can never lead to someone else's note.
 - Reject blank or whitespace-only notes unless they contain a screenshot. Start with limits of 100,000 UTF-16 code units of text and eight screenshots per version. Accept PNG, JPEG, and WebP up to 5 MiB and 20 million pixels each. Verify the type and dimensions before storing a screenshot. Show a clear error beside the item that exceeds a limit.
+
+After confirmation, show the exact reader URL, **Open** and **Copy share link** in place of the publishing controls. Copy only on request. If access no longer permits a link, offer management instead. A lost response leaves the result uncertain. **Retry** sends the same request ID and snapshot. Keep later edits local through that retry.
 
 ## Access settings
 
@@ -43,7 +45,7 @@ Default new shares to Public. Keep the saved setting of each existing draft, inc
 
 ## Public editing
 
-The public short URL opens an editor for its author and a reader for everyone else. The author can enable or stop shared editing in **My shares**. Warn that anyone with a guessed or forwarded address can then choose **Edit** without signing in. Keep the original format and screenshot references. Require the current public policy and base version inside the write transaction. Apply the writer's limits and receipts. Stop shared editing on revocation or a switch away from Public. Keep pins, raw responses, and protected readers read-only.
+The public short URL opens an editor for its author and a reader for everyone else. Only an existing, active public editor offers **Autosave**. A new text edit can publish after a pause. Turning it off cancels scheduled work. Opening an editor, restoring a draft or regaining access never submits text. After a refusal keep the text local for review. The author can enable or stop shared editing in **My shares**. Warn that anyone with a guessed or forwarded address can then choose **Edit** without signing in. Keep the original format and screenshot references. Require the current public policy and base version inside the write transaction. Apply the writer's limits and receipts. Stop shared editing on revocation or a switch away from Public. Keep pins, raw responses, and protected readers read-only.
 
 ## My shares
 
@@ -82,7 +84,7 @@ Reserve space for each screenshot with its stored dimensions. Load screenshots b
 | Open a public or ordinary link-only share in a fresh browser session. | The note opens without an account. The link-only short path reveals neither the note nor its random URL. |
 | Open a password-protected link with a fresh browser session. | The reader can unlock it without signing in. Before unlock, pinned versions, raw text, and screenshots stay unavailable. Rotating the token or password invalidates an earlier unlock. |
 | Open a private share as the owner, an invited account, and a different account. | Only the owner and the invited account can read it. Remove the invitation and verify that the next request is denied. |
-| Visit an unused short path and race two publishes for the same slug. | Visiting it starts a local draft and changes nothing on the server. Valid public text saves after a pause. Exactly one publish claims it. The other receives a conflict and retains its draft. |
+| Visit an unused short path and race two publishes for the same slug. | Visiting it starts a local draft and changes nothing on the server. Typing, changing the address and refreshing create no share. Both writers choose **Publish**. Exactly one publish claims it. The other keeps its draft, chooses a different address and publishes there. A fresh browser opens the copied link. The first URL still serves the original note. |
 | Paste a screenshot and make its upload fail. Then refresh and retry. | The draft still includes the text and screenshot. A successful retry creates exactly one version. |
 | Publish twice, reopen version 1, and restore it. | The pinned URL and its raw text and images still show version 1. The latest URL shows version 3 with the restored content. |
 | Submit a blank note, an oversized note, a wrong image type, and a duplicate request. | The editor explains invalid input and retains it. The duplicate request creates one version. |

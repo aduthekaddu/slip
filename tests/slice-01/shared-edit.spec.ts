@@ -7,7 +7,7 @@ import { signIn } from '../support/session.ts';
 import { change, post, secret, track } from '../support/shares.ts';
 
 test('a visitor can change text only while editing is enabled', async ({ browser, context }) => {
-  expectation('Public is read-only by default. Opting in permits text edits, preserves pins and blocks stale and revoked writes.');
+  expectation('Public is read-only by default. Opting in permits text edits, preserves pins and keeps rejected drafts local even after editing resumes.');
   const { page } = await signIn(context, 'shared-edit');
   const guest = await browser.newPage({ permissions: ['clipboard-read', 'clipboard-write'] });
   const other = await browser.newPage();
@@ -54,6 +54,18 @@ test('a visitor can change text only while editing is enabled', async ({ browser
     await expect(guest.locator('#alert')).toContainText('unavailable');
     await expect(noteBox(guest)).toHaveValue(late);
     await change(page, allow);
+    let retries = 0;
+    guest.on('request', request => {
+      if (new URL(request.url()).pathname === '/api/publish') retries++;
+    });
+    await guest.goto(path);
+    await edit.click();
+    await expect(noteBox(guest)).toHaveValue(late);
+    await expect(noteBox(guest)).toBeEditable();
+    await guest.waitForTimeout(1600);
+    expect(retries).toBe(0);
+    expect(await (await other.request.get(path + '/raw')).text()).toBe(next);
+    expect(await versionCount(body.shareId)).toBe(2);
     await change(page, 'Make private');
     expect((await guest.request.get(path)).status()).toBe(404);
     await change(page, 'Make public');
@@ -61,7 +73,7 @@ test('a visitor can change text only while editing is enabled', async ({ browser
     await expect(edit).toHaveCount(0);
     await expect(guest.locator('#reader-note')).toHaveText(next);
     expect(await versionCount(body.shareId)).toBe(2);
-    observe('One visitor edit, one conflict, no write after revocation. Version 1 stayed readable and Private cleared edit access.');
+    observe('One visitor edit, one conflict. Reopening Edit recovered the rejected draft without a write. Version 1 stayed readable and Private cleared edit access.');
   } finally {
     await guest.close();
     await other.close();

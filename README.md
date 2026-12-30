@@ -4,9 +4,11 @@
 
 ## Quick sharing
 
-Open `/share/10000` and paste text. At a free address, **Autosave** publishes a public note after a short pause. Wait for **Live** before sending the address. An empty note never claims the address. If someone else claims it first, your text stays on this device. Turn off **Autosave** before typing to publish by hand. The home page, changed addresses, screenshot changes, **Link-only**, and **Private** require **Publish**.
+Start on the home page or open an unused address such as `/share/10000` to fill in the short URL. Write a note or add a screenshot. The draft stays in this browser. Check who can read it in **Link settings**, then choose **Publish**. If the address is taken, enter another one or choose **Use a generated address** and publish again.
 
-Open your public link to keep editing. Each changed save creates a version. Use **Read** for the reader or open a numbered version to view that snapshot. If a save fails, keep the draft and retry. If another writer published first, review the latest version before combining changes.
+Choose **Copy share link** to share the confirmed URL or **Open** to visit it. If Slip loses the reply, **Retry** checks the exact submission. Later changes stay on this device.
+
+Open your public link to keep editing. With **Autosave** on, new text edits go live after a pause. Each changed save creates a version. Reopening a recovered draft leaves it local until you edit or submit it. Use **Read** for the reader or open a numbered version to view that snapshot. If a save fails, keep the draft and retry. If another writer published first, review the latest version before combining changes.
 
 By default, other people can read and copy. In **Manage**, choose **Allow anyone with this public link to edit** to let visitors choose **Edit** and change the text. Anyone who guesses the address can edit too. Only the author can change access, manage screenshots, or restore versions. **Stop shared editing**, revocation, and changing visibility turn off shared editing. Changing back to Public keeps it off.
 
@@ -55,7 +57,7 @@ Publishing allows 60 successful writes per account in a rolling 10-minute window
 
 ### Share a screenshot
 
-Paste a PNG, JPEG or WebP at the cursor or open **Link settings → Add screenshot**. Enter alt text beside the preview. The numbered reference is part of the exact source. Each version can include eight files of up to 5 MiB and 20 million pixels each. The draft and files stay in this browser until publication is confirmed. After an interruption use **Publish** again in the same browser with the same guest cookie or account.
+Paste a PNG, JPEG or WebP at the cursor or choose **Add screenshot** above the note. Enter alt text beside the preview. The numbered reference is part of the exact source. Each version can include eight files of up to 5 MiB and 20 million pixels each. The draft and files stay in this browser until publication is confirmed. After an interruption use **Retry** in the same browser with the same guest cookie or account.
 
 Choose **Private** to start with just the owner. Use **Manage access in My shares** to invite a verified email address, then send the short URL yourself. Ask the recipient to follow the sign-in email in the browser that requested it. Removing an address stops subsequent reads. Changing visibility clears the invitation list.
 

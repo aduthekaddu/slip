@@ -22,11 +22,9 @@ import { isSubmitShortcut } from './keys.ts';
 import { looksLikeEmail, sendSignInLink } from './sign-in.ts';
 
 const form = element('ticket', HTMLFormElement);
-let shareId = form.dataset.share;
+const shareId = form.dataset.share;
 const shared = form.dataset.shared === 'true';
 const autosave = document.querySelector<HTMLInputElement>('#autosave');
-const liveSettings = document.querySelector<HTMLElement>('.live-settings');
-const direct = !!autosave?.checked;
 const copyPublic = document.querySelector<HTMLButtonElement>('#copy-public');
 const submitLabel = element('submit-label', HTMLElement);
 let liveTimer: number | undefined;
@@ -75,11 +73,14 @@ const slugMessages = {
   slug_taken: 'This short URL is taken. Choose another.',
 };
 
-let quickSlug = shareId ? '' : slug.value;
+const quickSlug = shareId ? '' : slug.value;
 const draftAddress = document.getElementById('draft-address');
 let draft = newDraft('', quickSlug, visibility());
 if (quickSlug) draft.key = `new:${quickSlug}`;
 const photos = screenshots(note, () => {
+  if (form.dataset.mode === 'published') return;
+  noteError.textContent = '';
+  note.removeAttribute('aria-invalid');
   updateCount();
   scheduleLive();
   lastInput = Date.now();
@@ -136,15 +137,14 @@ function setVisibility(value: Visibility): void {
     (markdown.checked ? ' · Markdown' : '');
   accessDesc.textContent =
     value === 'private'
-      ? 'Only you and people you invite in My shares can read this note.'
+      ? 'Only you and invited readers.'
       : value === 'public'
-        ? 'Anyone with the short URL can read this note.'
-        : 'Only the separate random link lets others read this note.';
+        ? 'Anyone with the URL can read.'
+        : 'Only people with the secret link can read.';
 }
 
 function publicEditor() {
-  if (!autosave || visibility() !== 'public') return false;
-  return !!shareId || ((direct || !!draft.pending?.live) && slug.value === quickSlug);
+  return !!shareId && !!autosave && visibility() === 'public';
 }
 
 function canAutosave() {
@@ -156,20 +156,34 @@ function canAutosave() {
 }
 
 function updateLiveSettings() {
-  if (!autosave || !liveSettings) return;
-  liveSettings.hidden = !publicEditor();
-  if (!draft.pending) submitLabel.textContent = shared || canAutosave() ? 'Save now' : 'Publish';
+  submitLabel.textContent = draft.pending && !publishing ? 'Retry' : shared || canAutosave() ? 'Save now' : 'Publish';
+  if (!autosave) return;
   element('live-warning', HTMLElement).textContent = !autosave.checked
     ? 'Autosave is off. Save your changes manually.'
     : !canAutosave() ? 'Publish to save screenshot changes.'
-    : 'Anything you enter here is saved to this public link.';
+    : 'New edits go live after a pause.';
+}
+
+// Older drafts also used the uploading phase for text-only requests.
+function needsUpload(request: NonNullable<Draft['pending']>) {
+  return request.phase === 'uploading' && request.payload.images?.some(image => image.fileId);
+}
+
+function retryMessage(request: NonNullable<Draft['pending']>) {
+  return needsUpload(request)
+    ? 'Upload interrupted. Retry to finish sending the screenshot.'
+    : 'Couldn’t confirm publication. Retry checks the submitted version. Later edits stay here.';
 }
 
 function localStatus() {
-  if (liveTimer !== undefined || (publishing && draft.pending?.live)) {
+  if (publishing && draft.pending) {
+    showStatus(needsUpload(draft.pending)
+      ? 'Saved on this device · Uploading…' : 'Saved on this device · Publishing…', 'busy');
+  } else if (draft.pending) {
+    const state = needsUpload(draft.pending) ? 'Upload interrupted' : 'Not confirmed';
+    showStatus('Saved on this device · ' + state, 'error');
+  } else if (liveTimer !== undefined) {
     showStatus('Saved on this device · Saving…', 'busy');
-  } else if (draft.pending?.live) {
-    showStatus('Not confirmed. Retry to check this save.', 'error');
   } else if (confirmed && samePayload(confirmed, payload())) {
     showStatus('Live · Saved', 'ok');
   } else if (publicEditor() && (note.value || confirmed)) {
@@ -312,8 +326,8 @@ function setSlugError(problem: SlugProblem | 'slug_taken' | null, reveal = true)
       : '';
   slugHint.dataset.tone = problem ? 'error' : '';
   slug.setAttribute('aria-invalid', String(!!problem));
-  slugFix.hidden = !fix;
-  slugFix.textContent = fix ? `Use ${fix}` : '';
+  slugFix.hidden = !fix && problem !== 'slug_taken';
+  slugFix.textContent = fix ? `Use ${fix}` : 'Use a generated address';
   slugFix.dataset.slug = fix;
   markSettings();
 }
@@ -339,14 +353,13 @@ function checkSlugSoon(): void {
 
 slugFix.addEventListener('click', () => {
   const fix = slugFix.dataset.slug;
-  if (!fix) return;
+  if (fix === undefined) return;
   slug.value = fix;
   setSlugError(null, false);
   slug.focus();
   scheduleSave();
 });
 
-// The counter appears near the limit, in the row beside Publish, so it never moves the editor.
 function updateCount(): void {
   const length = note.value.length;
   if (length < noteLimit * 0.9) {
@@ -390,7 +403,6 @@ function askToSignIn(): void {
 document.getElementById('account-signin')?.addEventListener('click', askToSignIn);
 element('cancel-signin', HTMLButtonElement).addEventListener('click', () => {
   showStep('publish');
-  scheduleLive();
   note.focus();
 });
 
@@ -445,15 +457,21 @@ if (signinNotice) {
 }
 
 async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pending']>): Promise<void> {
-  const changed = !samePayload(request.payload, payload());
+  let changed = !samePayload(request.payload, payload());
   note.readOnly = true;
+  element('attachments', HTMLElement).inert = true;
+  element('screenshots', HTMLInputElement).disabled = true;
+  markdown.disabled = true;
   slug.readOnly = true;
   element('access', HTMLFieldSetElement).disabled = true;
   try {
     await (saveTimer === undefined ? saving : save());
-    await settlePublish(draft.key, request, share);
+    const result = await settlePublish(draft.key, request, share);
+    changed = result === 'retained';
     clearBackup(draft.key);
-    showStatus(changed ? 'Your later changes are saved separately on this device.' : '', 'ok');
+    note.value = request.payload.source;
+    photos.preview(request.payload);
+    showStatus(changed ? 'Published · Later edits saved on this device' : 'Published', 'ok');
   } catch {
     showStatus('Published, but the local draft couldn’t be updated. Copy any changes before leaving.', 'error');
   }
@@ -469,6 +487,8 @@ async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pen
   element('published-access', HTMLElement).textContent =
     share.visibility === 'private' ? 'Private' : share.visibility === 'link' ? 'Link-only' : 'Public';
   if (changed) {
+    publishedHint.classList.remove('vh');
+    publishedHint.textContent = 'This version is published. Choose Continue draft for your later edits.';
     const resume = element(shareId ? 'edit-link' : 'new-note', HTMLAnchorElement);
     if (quickSlug) resume.href = '/?draft=' + quickSlug;
     resume.textContent = 'Continue draft';
@@ -477,6 +497,7 @@ async function showIssued(share: PublishSuccess, request: NonNullable<Draft['pen
     history.replaceState(history.state, '', '/share/' + share.slug);
   }
   form.dataset.mode = 'published';
+  note.setAttribute('aria-describedby', 'published-hint status');
   window.clearTimeout(adoptTimer);
   remote = null;
   issued.hidden = false;
@@ -531,33 +552,14 @@ function showFailure(failure: PublishFailure): void {
 }
 
 async function savedLive(share: PublishSuccess, request: NonNullable<Draft['pending']>) {
-  const oldKey = draft.key;
   const snapshot = request.payload;
-  if (snapshot.kind === 'create') {
-    shareId = share.shareId;
-    quickSlug = '';
-    form.dataset.share = shareId;
-    form.dataset.revision = '0';
-    slug.readOnly = true;
-    element('access', HTMLFieldSetElement).disabled = true;
-    document.querySelector('.quick-heading')?.remove();
-    history.replaceState(history.state, '', '/share/' + share.slug);
-    const manage = element('manage', HTMLAnchorElement);
-    manage.href = '/my-shares/' + share.slug;
-    manage.hidden = false;
-    manage.textContent = 'Manage';
-    liveSettings?.append(manage);
-    if (copyPublic) copyPublic.hidden = false;
-  }
   form.dataset.base = String(share.version);
-  const pin = document.getElementById('live-version') ?? document.createElement('a');
-  pin.id = 'live-version';
+  const pin = element('live-version', HTMLAnchorElement);
   pin.textContent = 'Version ' + share.version;
-  pin.setAttribute('href', `/share/${share.slug}/v/${share.version}`);
-  if (!pin.isConnected) liveSettings?.append(pin);
+  pin.href = `/share/${share.slug}/v/${share.version}`;
   confirmed = { kind: 'edit', base: share.version, shareId: share.shareId,
     source: snapshot.source, format: snapshot.format, images: snapshot.images };
-  draft = { ...draft, key: shared ? `shared:${share.shareId}` : `share:${share.shareId}`, pending: null, base: share.version };
+  draft = { ...draft, pending: null, base: share.version };
   const changed = !samePayload(confirmed, payload());
   // Move later typing to the acknowledged base before releasing the old receipt.
   if (changed) await save();
@@ -568,18 +570,16 @@ async function savedLive(share: PublishSuccess, request: NonNullable<Draft['pend
     saveTimer = checkpointTimer = undefined;
     await saving;
   }
-  await settlePublish(oldKey, request, share);
-  if (oldKey !== draft.key || (!changed && saveTimer === undefined)) clearBackup(oldKey);
-  updateLiveSettings();
-  if (samePayload(confirmed, payload())) showStatus('Live · Saved', 'ok');
-  else if (canAutosave() && !noteProblem(note.value)) showStatus('Saving…', 'busy');
-  else localStatus();
+  await settlePublish(draft.key, request, share);
+  if (!changed && saveTimer === undefined) clearBackup(draft.key);
+  localStatus();
 }
 
 async function publish(automatic = false): Promise<void> {
   if (publishing || !ready || form.dataset.mode === 'published') return;
   cancelLive();
   if (automatic && (!canAutosave() || draft.pending)) return;
+  const retrying = !!draft.pending;
   const live = draft.pending?.live ?? (shared || canAutosave());
   if (live && !draft.pending && confirmed && samePayload(confirmed, payload())) return localStatus();
   alertBox.textContent = '';
@@ -630,7 +630,7 @@ async function publish(automatic = false): Promise<void> {
     }
     let pending: NonNullable<Draft['pending']> = draft.pending ?? {
       live,
-      phase: 'uploading',
+      phase: snapshot.images?.some(image => image.fileId) ? 'uploading' : 'confirming',
       requestId: crypto.randomUUID(),
       payload: snapshot,
       expectedAccount: account,
@@ -652,7 +652,7 @@ async function publish(automatic = false): Promise<void> {
       await save();
       return true;
     }
-    if (pending.phase === 'uploading' && pending.payload.images?.length && !(await upload(pending))) return;
+    if (needsUpload(pending) && !(await upload(pending))) return;
     if (automatic && (!canAutosave() || !samePayload(snapshot, payload()))) {
       draft = { ...draft, pending: null };
       await save();
@@ -661,10 +661,6 @@ async function publish(automatic = false): Promise<void> {
     }
     // Reload must find this draft even if another writer claims the URL.
     if (quickSlug) history.replaceState(history.state, '', '/?draft=' + quickSlug);
-    if (live && !shareId) {
-      slug.readOnly = true;
-      element('access', HTMLFieldSetElement).disabled = true;
-    }
     const submit = () =>
       fetch('/api/publish', {
         method: 'POST',
@@ -684,9 +680,9 @@ async function publish(automatic = false): Promise<void> {
       if ('code' in body && body.code === 'upload_required') throw Error('Retry staging');
     }
     if (response.ok && 'url' in body) {
-      if (pending.live && body.url && body.visibility === 'public') {
+      if (pending.live && publicEditor() && body.url && body.visibility === 'public') {
         await savedLive(body, pending);
-        resumeAutosave = true;
+        resumeAutosave = !retrying;
       } else await showIssued(body, pending);
     } else if ('code' in body) {
       // Authentication runs before receipt lookup. A 401 leaves any earlier
@@ -705,22 +701,21 @@ async function publish(automatic = false): Promise<void> {
         await save().catch(() => {});
       }
       showFailure(body);
-      if (live) showStatus('Not saved to the public link', 'error');
+      if (draft.pending) localStatus();
+      else if (live && status.dataset.tone !== 'error') showStatus('Not saved to the public link', 'error');
     }
   } catch {
-    if (live) {
-      showStatus(navigator.onLine ? 'Not saved to the public link' : 'Offline · Not saved', 'error');
-      alertBox.textContent = 'Couldn’t confirm this save. Check your connection and retry.';
-    } else if (status.dataset.tone !== 'error')
-      alertBox.textContent = 'Couldn’t confirm publication. Check your connection and retry.';
+    if (draft.pending) {
+      if (status.dataset.tone !== 'error') showStatus(needsUpload(draft.pending)
+        ? 'Saved on this device · Upload interrupted' : 'Saved on this device · Not confirmed', 'error');
+      alertBox.textContent = retryMessage(draft.pending);
+    } else if (status.dataset.tone !== 'error') {
+      alertBox.textContent = 'Couldn’t start publishing. Check your connection and try again.';
+    }
   } finally {
     publishing = false;
-    if (live && !shareId && !draft.pending) {
-      slug.readOnly = false;
-      element('access', HTMLFieldSetElement).disabled = false;
-    }
     if (resumeAutosave) scheduleLive();
-    if (draft.pending?.live) submitLabel.textContent = 'Retry';
+    else updateLiveSettings();
     publishButton.removeAttribute('aria-busy');
   }
 }
@@ -744,6 +739,14 @@ note.addEventListener('input', () => {
   updateCount();
   scheduleSave();
 });
+slug.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.isComposing || isSubmitShortcut(event)) return;
+  event.preventDefault();
+  const field = readSlugField(slug.value);
+  if (!field.ok) return setSlugError(field.problem);
+  showSettings(false);
+  note.focus();
+});
 slug.addEventListener('input', () => {
   checkSlugSoon();
   scheduleSave();
@@ -764,6 +767,7 @@ const editKeys = new Set(['Enter', 'Backspace', 'Delete']);
 note.addEventListener('keydown', (event) => {
   if (form.dataset.mode !== 'published' || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key.length !== 1 && !editKeys.has(event.key)) return;
+  publishedHint.classList.remove('vh');
   delete publishedHint.dataset.nudge;
   void publishedHint.offsetWidth;
   publishedHint.dataset.nudge = 'true';
@@ -844,9 +848,6 @@ function adopt(): void {
   updateCount();
   if (status.dataset.tone !== 'error') showStatus('Updated from another tab', 'ok');
 }
-window.addEventListener('pageshow', event => {
-  if (event.persisted) scheduleLive();
-});
 window.addEventListener('pagehide', () => {
   cancelLive();
   if (saveTimer !== undefined) void save().catch(() => {});
@@ -865,6 +866,7 @@ copyPublic?.addEventListener('click', async () => {
   if (!copied) alertBox.textContent = 'Copy this link: ' + address;
   window.setTimeout(() => { copyPublic.textContent = 'Copy link'; }, 1600);
 });
+url.addEventListener('focus', () => url.select());
 copyLink.addEventListener('click', async () => {
   alertBox.textContent = '';
   if (!(await copyText(url.value, copyLink, announce))) {
@@ -956,19 +958,13 @@ try {
   ready = true;
   // Text and files can also arrive while the recovered Blobs are loading.
   const changed = note.value !== draft.source || freshFiles();
-  if (changed || (direct && latest?.visibility === 'public')) scheduleLive();
-  else updateLiveSettings();
-  if (draft.pending?.live) {
-    submitLabel.textContent = 'Retry';
-    if (!shareId) {
-      slug.readOnly = true;
-      element('access', HTMLFieldSetElement).disabled = true;
-    }
-  }
+  // Recovering text is never a request to publish it, even after access returns.
+  updateLiveSettings();
+  if (draft.pending) alertBox.textContent = retryMessage(draft.pending);
   if (changed) void save().catch(() => {});
   else if (backup) recover(draft);
   else if (stored || confirmed) localStatus();
-  else showStatus('', 'ok');
+  else showStatus('Local draft', 'ok');
 } catch {
   // Never overwrite a draft that failed to load.
   showStatus('Couldn’t open drafts on this device. Copy your text before you leave.', 'error');
