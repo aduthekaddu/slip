@@ -181,7 +181,7 @@ test('an offline first claim retries from the keyboard without leaving the edito
   await context.setOffline(true);
   await noteBox(page).fill(text);
   await noteBox(page).press('Control+Enter');
-  await expect(page.locator('#ticket')).toContainText(/offline|connection/i);
+  await expect(page.locator('#alert')).toContainText('Check your connection');
   await context.setOffline(false);
   expect((await page.request.get(path)).status()).toBe(404);
   await page.route('**/api/publish', async route => {
