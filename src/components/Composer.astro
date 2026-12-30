@@ -81,6 +81,7 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       aria-describedby={live ? "live-warning status note-error" : "status note-error"} readonly={!!edit}>{initialText}</textarea>
   </div>
 
+  <div class="error" id="note-error" role="alert"></div>
   <div id="attachments" data-images={edit?JSON.stringify(edit.images.map(({slot,alt,imageId})=>({slot,alt,imageId}))):'[]'}></div>
   <div class="controls">
     <div class="settings" hidden={shared}>
@@ -128,7 +129,6 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
         </p>}
       </div>
     </div>
-    <p class="error" id="note-error" role="alert"></p>
     <div id="publish-cell">
       <button type="submit" class="primary" id="publish" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>
         <span id="submit-label">{live ? "Save now" : "Publish"}</span><kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>

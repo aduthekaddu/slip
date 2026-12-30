@@ -192,12 +192,19 @@ test('an offline first claim retries from the keyboard without leaving the edito
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
   await page.reload();
   await expect(noteBox(page)).toHaveValue(text);
+  await page.route('**/api/publish', route => route.fulfill({
+    status: 429, json: { code: 'rate_limited', unconfirmed: true },
+  }), { times: 1 });
+  await noteBox(page).press('Control+Enter');
+  await expect(page.locator('#alert')).toContainText('Wait');
+  await expect(page.locator('#status')).toContainText('Not confirmed');
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
   await noteBox(page).press('Control+Enter');
   await expect(page.locator('#issued-url')).toHaveValue(new URL(path, page.url()).href);
   await expect(noteBox(page)).toHaveJSProperty('readOnly', true);
   expect(await (await page.request.get(path + '/raw')).text()).toBe(text);
   expect((await page.request.get(path + '/v/2')).status()).toBe(404);
-  observe('The first GET stayed missing while offline. Retrying the dropped response left one version and its confirmed URL.');
+  observe('The first GET stayed missing while offline. A throttled retry showed Not confirmed. The next retry returned one version and its confirmed URL.');
 });
 
 test('the losing writer can publish at a different address and copy its link', async ({ page, browser, baseURL }) => {

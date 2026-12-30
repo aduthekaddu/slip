@@ -223,7 +223,7 @@ body:has(.reader) .theme-toggle { margin-left: auto; }
   grid-template-rows: 1fr;
   flex: 1;
   min-width: 0;
-  margin-block: 1.4rem;
+  margin-top: 1.4rem;
 }
 .note {
   display: block;
@@ -315,7 +315,7 @@ textarea::placeholder { font-style: italic; }
 #status { margin-right: auto; }
 #count { font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
 #count[data-tone='warn'] { color: var(--warn); }
-#note-error { grid-row: 3; margin-top: 0.5rem; }
+#note-error { min-height: 1.4rem; }
 #status::before {
   content: '';
   display: inline-block;
@@ -481,7 +481,7 @@ main > .reader { padding-top: var(--sheet-gap); }
   .editor-tools .copy[data-copied] svg { display: none; }
   .editor-tools:has(#count:not([hidden])) { flex-wrap: wrap; gap: 0 0.8rem; }
   #count { order: 1; flex-basis: 100%; }
-  .writing { margin-block: 1rem; }
+  .writing { margin-top: 1rem; }
   #publish, #copy-link { min-width: 0; padding-inline: 1.2rem; }
   #access-desc { font-size: 0.84rem; }
   #destination { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem; }

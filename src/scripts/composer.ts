@@ -63,7 +63,7 @@ const publishedHint = element('published-hint', HTMLElement);
 const signinNotice = document.getElementById('signin-notice');
 
 const noteMessages = {
-  blank: 'Write something before you publish.',
+  blank: shared ? 'Write something before saving.' : 'Write something or add a screenshot.',
   too_long: 'This note is too long. Keep it to 100,000 characters.',
 };
 const slugMessages = {
@@ -701,19 +701,17 @@ async function publish(automatic = false): Promise<void> {
         await save().catch(() => {});
       }
       showFailure(body);
-      if (draft.pending) localStatus();
-      else if (live && status.dataset.tone !== 'error') showStatus('Not saved to the public link', 'error');
+      if (!draft.pending && live && status.dataset.tone !== 'error') showStatus('Not saved to the public link', 'error');
     }
   } catch {
     if (draft.pending) {
-      if (status.dataset.tone !== 'error') showStatus(needsUpload(draft.pending)
-        ? 'Saved on this device · Upload interrupted' : 'Saved on this device · Not confirmed', 'error');
       alertBox.textContent = retryMessage(draft.pending);
     } else if (status.dataset.tone !== 'error') {
       alertBox.textContent = 'Couldn’t start publishing. Check your connection and try again.';
     }
   } finally {
     publishing = false;
+    if (draft.pending && status.dataset.tone === 'busy') localStatus();
     if (resumeAutosave) scheduleLive();
     else updateLiveSettings();
     publishButton.removeAttribute('aria-busy');
