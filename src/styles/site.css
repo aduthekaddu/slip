@@ -468,7 +468,7 @@ main > .reader { padding-top: var(--sheet-gap); }
 }
 
 @media (max-width: 36rem) {
-  :root { --edge: 1.35rem; --head: 4.6rem; --sheet-gap: 1.35rem; }
+  :root { --edge: 1.35rem; --head: 4.6rem; --sheet-gap: var(--edge); }
   #ticket, main > .reader { border-radius: 0; }
   #ticket { min-height: calc(100dvh - var(--head)); padding-bottom: max(var(--sheet-gap), env(safe-area-inset-bottom)); }
   body:has(#ticket) main { padding-bottom: 0; }
@@ -509,7 +509,6 @@ main > .reader { padding-top: var(--sheet-gap); }
   .tools .quiet { padding-inline: 0.5rem; }
   .controls { column-gap: 0.4rem; }
   #publish { padding-inline: 1rem; }
-  .editor-tools { flex-wrap: wrap; }
   .editor-tools #status { font-size: 0.8rem; }
   #copy-text { min-width: 44px; justify-content: center; padding: 0; }
 }

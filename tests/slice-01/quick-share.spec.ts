@@ -79,6 +79,15 @@ for (const width of [1366, 375]) {
         overflow: document.documentElement.scrollWidth - innerWidth,
       };
     });
+    if (width === 375) {
+      await page.setViewportSize({ width: 320, height: 640 });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect(overflow, 'the sheet still fits the narrowest layout').toBe(0);
+      const copy = await page.locator('#copy-text').boundingBox();
+      const picker = await page.locator('.picker').boundingBox();
+      expect(copy!.y).toBe(picker!.y);
+      observe('Settings and a 64-character address fit at 320 px. The picker and Copy text stayed on one row.');
+    }
     observe(JSON.stringify(positions));
     expect(positions).toEqual({ left: 0, right: 0, actions: true, publish: 0, settings: 0, overflow: 0 });
   });
