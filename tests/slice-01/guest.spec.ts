@@ -47,6 +47,15 @@ test('guest link stays separate and management stays in one browser', async ({ p
     expect(claim.status).toBe(409);
     await expect(slugHint(fresh)).toContainText('taken');
     await expect(noteBox(fresh)).toHaveValue(other);
+    await fresh.getByRole('button', { name: 'Use a generated address' }).click();
+    await expect(slugBox(fresh)).toHaveValue('');
+    await waitForSaved(fresh);
+    await expect(fresh.locator('#issued')).toBeHidden();
+    const replacement = await publishAndWait(fresh);
+    if (!('url' in replacement.body && replacement.body.url)) throw Error('No replacement link');
+    track(replacement.body.url);
+    expect(replacement.body.slug).not.toBe('guest-link');
+    expect(await (await page.request.get(replacement.body.url + '/raw')).text() === other).toBe(true);
     expect(await (await fresh.request.get(body.url + '/raw')).text() === source).toBe(true);
     expect((await fresh.goto('/share/guest-link/edit'))?.status()).toBe(404);
     await page.goto('/my-shares');

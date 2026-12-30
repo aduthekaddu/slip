@@ -6,7 +6,7 @@ interface Props { edit?: ShortNote & { enabled: boolean }; inTemplate?: boolean;
 const { edit, resume, inTemplate } = Astro.props;
 const quick = inTemplate || !!resume;
 const shared = edit && !edit.owner;
-const live = inTemplate || (edit?.enabled && edit.visibility === 'public');
+const live = edit?.enabled && edit.visibility === 'public';
 const back = edit && (edit.enabled && !(Astro.locals.guest && edit.visibility === 'link') ? '/share/' : '/my-shares/') + edit.slug;
 const signedIn = Astro.locals.viewer !== null;
 // HTML discards the first newline after <textarea>. Supply it ourselves
@@ -20,10 +20,6 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
 <form method="post" id="ticket" data-mode="form" data-signed-in={String(signedIn)}
       data-account={Astro.locals.viewer?.id ?? Astro.locals.guest} data-share={edit?.id} data-base={edit?.version}
       data-revision={edit?.revision} data-shared={shared ? 'true' : undefined} novalidate>
-  <div class="tools">
-    <CopyButton id="copy-text" />
-  </div>
-
   {quick && (
     <p class="quick-heading">
       <span>New note <span id="draft-address"></span></span>
@@ -58,30 +54,49 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
     </div>
   )}
 
-  {(quick || live) && (
-    <div class="live-settings" hidden={!live}>
+  {live && (
+    <div class="live-settings">
       <label><input type="checkbox" id="autosave" checked={live} /> Autosave</label>
-      <button type="button" class="link-button" id="copy-public" hidden={!edit}>Copy link</button>
-      <p id="live-warning">Anything you enter here is saved to this public link.</p>
+      <button type="button" class="link-button" id="copy-public">Copy link</button>
+      <p id="live-warning">New edits go live after a pause.</p>
     </div>
   )}
+  <div class="editor-tools">
+    <p id="status" role="status" data-tone="busy">Opening your draft…</p>
+    <p id="count" hidden></p>
+    <label class="picker" for="screenshots" hidden={shared}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="3" />
+        <circle cx="9" cy="10" r="1.5" />
+        <path d="m4 18 4-4 3 3 5-6 5 5" stroke-linejoin="round" />
+      </svg>
+      <span>Add screenshot</span>
+    </label>
+    <input id="screenshots" class="vh" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={shared} />
+    <CopyButton id="copy-text" />
+  </div>
   <div class="writing">
     <label class="vh" for="note">Your note</label>
     <textarea class="note" id="note" name="note" rows="5" autocomplete="off" placeholder="Write a note…"
-      aria-describedby={quick || live ? "live-warning note-error published-hint" : "note-error published-hint"} readonly={!!edit}>{initialText}</textarea>
+      aria-describedby={live ? "live-warning status note-error" : "status note-error"} readonly={!!edit}>{initialText}</textarea>
   </div>
 
+  <div class="error" id="note-error" role="alert"></div>
   <div id="attachments" data-images={edit?JSON.stringify(edit.images.map(({slot,alt,imageId})=>({slot,alt,imageId}))):'[]'}></div>
   <div class="controls">
     <div class="settings" hidden={shared}>
       <button type="button" id="settings-toggle" aria-expanded="false" aria-controls="link-settings"
-        title="Choose access and a short URL" disabled>
-        Link settings <span aria-hidden="true">·</span>
+        aria-describedby="access-desc" title="Link settings" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M9 15l6-6M7 10l-2 2a5 5 0 0 0 7 7l2-2m3-3 2-2a5 5 0 0 0-7-7l-2 2" />
+        </svg>
+        <span class="vh">Link settings</span>
         <span id="access-label">{edit?.visibility === 'private'?'Private':edit?.visibility === 'link' ? 'Link-only' : 'Public'}</span>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
           <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
         </svg>
       </button>
+      <p id="access-desc"></p>
       <div id="link-settings" hidden>
         <fieldset id="access" disabled={!!edit}>
           <legend class="vh">Who can open it</legend>
@@ -94,7 +109,6 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
             Public
           </label>
           <label><input type="radio" name="visibility" value="private" checked={edit?.visibility === 'private'} aria-describedby="access-desc" /> Private</label>
-          <p id="access-desc"></p>
         </fieldset>
         <div class="slug">
           <label for="slug" class="vh">Short URL</label>
@@ -109,17 +123,12 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
           </div>
         </div>
         <label class="format"><input id="markdown" type="checkbox" checked={edit?.format === 'markdown'} /> Render as Markdown</label>
-        <label class="picker" for="screenshots">Add screenshot</label>
-        <input id="screenshots" class="vh" type="file" accept="image/png,image/jpeg,image/webp" multiple />
         {!signedIn && !edit && <p class="guest-help">
-          Manage public and link-only notes in this browser.{' '}
+          Guest notes belong to this browser.{' '}
           {!quick && <button type="button" class="link-button" id="account-signin">Sign in</button>}
         </p>}
       </div>
     </div>
-    <p class="error" id="note-error" role="alert"></p>
-    <p id="status" role="status" data-tone="busy">Opening your draft…</p>
-    <p id="count" hidden></p>
     <div id="publish-cell">
       <button type="submit" class="primary" id="publish" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>
         <span id="submit-label">{live ? "Save now" : "Publish"}</span><kbd aria-hidden="true" id="shortcut">Ctrl ↵</kbd>
@@ -140,19 +149,23 @@ const notice = signin === 'elsewhere' || signin === 'failed' ? signin : null;
       <p class="aside">Open it in this browser, and your draft will be right here.</p>
       <button type="button" class="link-button" id="change-email">Use a different email</button>
     </div>
-    <div id="issued" class="panel" hidden>
-      <p class="issued-head"><span class="badge">Published</span> <span id="version"></span> · <span id="published-access"></span></p>
-      <p id="published-hint">This version is published, so typing here won’t change it. Choose Edit to change it.</p>
-      {!signedIn && <p class="guest-help">Use My shares in this browser to edit or delete. Access ends when the guest cookie expires or you clear it.</p>}
-      <a href="/my-shares" id="manage" hidden>Manage access in My shares</a>
-      <div class="row link-row" id="destination">
-        <input id="issued-url" class="field" type="text" aria-label="Your link" readonly />
-        <CopyButton id="copy-link" />
-        <a id="open-link" class="quiet" target="_blank" rel="noopener noreferrer">Open</a>
+    <div id="issued" hidden>
+      <div class="issued-head">
+        <span><span id="published-access"></span> · <span id="version"></span></span>
+        <a id="edit-link">Edit</a>
+        <a href="/my-shares" id="manage" hidden>Manage</a>
+        <a href="/" id="new-note">New note</a>
       </div>
-      <div class="row">
-        <a id="edit-link" class="quiet">Edit</a>
-        <a href="/" id="new-note" class="quiet">New note</a>
+      <p id="published-hint" class="vh">Published. Choose Edit to make changes.</p>
+      {!signedIn && <p class="guest-help">Manage this note in this browser while your guest cookie lasts.</p>}
+      <div id="destination">
+        <input id="issued-url" class="field" type="text" aria-label="Your link" readonly />
+        <a id="open-link" target="_blank" rel="noopener noreferrer">Open
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M3 13 13 3M4 3h9v9" stroke-linejoin="round" />
+          </svg>
+        </a>
+        <CopyButton id="copy-link" />
       </div>
     </div>
     <p class="error" id="alert" role="alert"></p>

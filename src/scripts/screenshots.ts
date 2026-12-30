@@ -52,7 +52,7 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
       const row = document.createElement('div');
       row.className = 'attachment';
       const image = new Image();
-      image.alt = '';
+      image.alt = list.hasAttribute('data-preview') ? item.alt : '';
       const file = item.fileId ? cached(item.fileId) : null;
       if (file && allowedTypes.includes(file.type) && !issues.has(item.fileId!)) {
         image.src = URL.createObjectURL(file);
@@ -206,6 +206,17 @@ export function screenshots(note: HTMLTextAreaElement, changed: () => void) {
       detached: detached.map((i) => ({ ...i })),
     }),
     payload: sync,
+    preview({ images, source, format }: Pending['payload']) {
+      if (!images?.length || images.some(i => i.fileId && !cached(i.fileId))) return;
+      const refs = markers(source, format === 'markdown');
+      if (refs.length !== images.length || refs.some((ref, index) => ref.slot !== images[index].slot)) return;
+      if (refs.some((ref, i) => source.slice(refs[i - 1]?.ending ?? 0, ref.position).trim())
+        || source.slice(refs.at(-1)!.ending).trim()) return;
+      items = images;
+      list.dataset.preview = '';
+      list.inert = false;
+      paint();
+    },
     async load(draft: Draft, mode: 'open' | 'replace') {
       const saved = (draft.images ?? []).map((i) => ({ ...i }));
       const cut = (draft.detached ?? []).map((i) => ({ ...i }));

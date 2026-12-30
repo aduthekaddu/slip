@@ -108,12 +108,12 @@ test('publish-link-only', async ({ page, browser, baseURL }) => {
 
   // Read the system clipboard, then use that exact value in a new session.
   await owner.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  const copy = owner.getByRole('button', { name: 'Copy link', exact: true });
+  const copy = owner.getByRole('button', { name: 'Copy share link', exact: true });
   await copy.click();
   await expect(owner.locator('#announce')).toHaveText('Copied to the clipboard.');
   const copied = await owner.evaluate(() => navigator.clipboard.readText());
-  expect(copied === shareUrl.href, 'Copy link put the exact Open URL on the clipboard').toBe(true);
-  observe('Copy link put the exact issued URL on the clipboard: true');
+  expect(copied === shareUrl.href, 'Copy share link put the exact Open URL on the clipboard').toBe(true);
+  observe('Copy share link put the exact issued URL on the clipboard: true');
 
   // A click grants transient clipboard access in Chromium even with no
   // permissions pre-granted. Explicitly deny writes for this context.

@@ -4,14 +4,14 @@ import { expectation, observe, recordSensitive } from '../support/report.ts';
 
 for (const slug of ['1000', 'kaddu']) {
   test('quick share at /share/' + slug, async ({ page, browser, baseURL }) => {
-    expectation('Opening a short address starts a new draft. With autosave off, Publish creates the public note.');
+    expectation('Opening a short address starts a new draft. Only Publish creates the public note.');
     recordSensitive('note', 'Meet at the park.');
     const path = '/share/' + slug;
     expect((await page.goto(path))?.status()).toBe(404);
     await expect(noteBox(page)).toBeVisible({ timeout: 2000 });
     await expect(page.locator('#settings-toggle')).toBeEnabled();
     await expect(publishButton(page)).toBeEnabled();
-    await page.getByRole('checkbox', { name: 'Autosave' }).uncheck();
+    await expect(page.getByRole('checkbox', { name: 'Autosave' })).toHaveCount(0);
     await openLinkSettings(page);
     await expect(slugBox(page)).toHaveValue(slug);
     await expect(accessRadio(page, 'public')).toBeChecked();
@@ -72,12 +72,22 @@ for (const width of [1366, 375]) {
       return {
         left: Math.round(box('.wordmark').left - note.left),
         right: Math.round(box('#theme-toggle').right - note.right),
-        actions: box('#copy-text').right <= box('#theme-toggle').left,
+        actions: box('#copy-text').top >= box('#theme-toggle').bottom &&
+          box('#copy-text').left >= box('.picker').right && box('#copy-text').right <= note.right,
         publish: Math.round(box('#publish').right - note.right),
         settings: Math.round(box('#link-settings').left - note.left),
         overflow: document.documentElement.scrollWidth - innerWidth,
       };
     });
+    if (width === 375) {
+      await page.setViewportSize({ width: 320, height: 640 });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect(overflow, 'the sheet still fits the narrowest layout').toBe(0);
+      const copy = await page.locator('#copy-text').boundingBox();
+      const picker = await page.locator('.picker').boundingBox();
+      expect(copy!.y).toBe(picker!.y);
+      observe('Settings and a 64-character address fit at 320 px. The picker and Copy text stayed on one row.');
+    }
     observe(JSON.stringify(positions));
     expect(positions).toEqual({ left: 0, right: 0, actions: true, publish: 0, settings: 0, overflow: 0 });
   });

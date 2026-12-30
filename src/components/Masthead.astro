@@ -3,7 +3,14 @@ const viewer = Astro.locals.viewer;
 ---
 
 <header class="masthead">
-  <a class="wordmark" href="/">Slip</a>
+  <a class="wordmark" href="/">
+    <svg width="31" height="34" viewBox="0 0 31 34" aria-hidden="true">
+      <path d="M4 4Q4 2 6 2H26Q28 2 28 4V22L18 32H6Q4 32 4 30Z" fill="var(--accent)" />
+      <path d="M18 32V24Q18 22 20 22H28Z" fill="var(--fold)" />
+      <path d="M10 10H22M10 15H19" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" />
+    </svg>
+    Slip
+  </a>
   {viewer && (
     <details class="account">
       <summary>Account</summary>
